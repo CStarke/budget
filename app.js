@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v99";
+  const APP_VERSION = "v100";
 
   // State
   const state = {

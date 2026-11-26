@@ -27,7 +27,8 @@ var CONFIG = {
     FROM: 4,
     TO: 5,
     AMOUNT: 6,
-    SKIP: 13
+    SKIP: 13,
+    SKIP_HEADER: "X"
   }
 };
 
@@ -353,11 +354,34 @@ function clearTransactionBorders(sheet) {
 }
 
 /**
+ * Dynamically finds the 1-based column index of the Skip column titled "X".
+ * Scans Row 1 of the given sheet. If no column titled "X" is found, falls back to CONFIG.COL.SKIP (13).
+ */
+function getSkipColumnIndex(sheet) {
+  if (!sheet) return CONFIG.COL.SKIP;
+  try {
+    var lastCol = sheet.getLastColumn();
+    if (lastCol >= 1) {
+      var headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+      var targetHeader = (CONFIG.COL && CONFIG.COL.SKIP_HEADER) ? CONFIG.COL.SKIP_HEADER.toUpperCase() : "X";
+      for (var c = 0; c < headerRow.length; c++) {
+        var h = String(headerRow[c] || "").trim().toUpperCase();
+        if (h === targetHeader) {
+          return c + 1; // 1-based column index
+        }
+      }
+    }
+  } catch (e) {}
+  return CONFIG.COL.SKIP;
+}
+
+/**
  * Atomically compacts and writes rows to the budget sheet, padding trailing rows with blanks and clearing them.
  */
-function compactAndWriteRows(sheet, allRows, colMValues, originalCount) {
+function compactAndWriteRows(sheet, allRows, colMValues, originalCount, skipCol) {
   var startRow = CONFIG.START_ROW;
   var maxCol = CONFIG.MAX_COL;
+  skipCol = skipCol || getSkipColumnIndex(sheet);
 
   var writeMatrix = [];
   var writeMatrixM = [];
@@ -371,7 +395,7 @@ function compactAndWriteRows(sheet, allRows, colMValues, originalCount) {
   }
 
   sheet.getRange(startRow, 1, writeMatrix.length, maxCol).setValues(writeMatrix);
-  sheet.getRange(startRow, CONFIG.COL.SKIP, writeMatrixM.length, 1).setValues(writeMatrixM);
+  sheet.getRange(startRow, skipCol, writeMatrixM.length, 1).setValues(writeMatrixM);
 
   if (allRows.length > 0) {
     sheet.getRange(startRow, CONFIG.COL.DATE, allRows.length, 1).setNumberFormat("dd mmm yyyy");
@@ -386,7 +410,7 @@ function compactAndWriteRows(sheet, allRows, colMValues, originalCount) {
       clearRange.clearContent();
       clearRange.clear({ contentsOnly: true });
 
-      var clearRangeM = sheet.getRange(trailingRow, CONFIG.COL.SKIP, rowsToClear, 1);
+      var clearRangeM = sheet.getRange(trailingRow, skipCol, rowsToClear, 1);
       clearRangeM.clearContent();
       clearRangeM.clear({ contentsOnly: true });
       try { clearRangeM.uncheck(); } catch (eU) {}
@@ -484,7 +508,8 @@ function getRecentTransactionsFromSheet(sheet, limit) {
 
   var numRows = lastPopRow - startRow + 1;
   var values = sheet.getRange(startRow, 1, numRows, maxCol).getValues();
-  var colMValues = sheet.getRange(startRow, CONFIG.COL.SKIP, numRows, 1).getValues();
+  var skipCol = getSkipColumnIndex(sheet);
+  var colMValues = sheet.getRange(startRow, skipCol, numRows, 1).getValues();
   
   var list = [];
   var dateCol = CONFIG.COL.DATE - 1;
@@ -566,7 +591,8 @@ function getAllTransactionsFromAllBudgetSheets(ss) {
 
     var numRows = lastPopRow - startRow + 1;
     var values = sh.getRange(startRow, 1, numRows, CONFIG.MAX_COL).getValues();
-    var colMValues = sh.getRange(startRow, CONFIG.COL.SKIP, numRows, 1).getValues();
+    var skipCol = getSkipColumnIndex(sh);
+    var colMValues = sh.getRange(startRow, skipCol, numRows, 1).getValues();
 
     for (var i = 0; i < values.length; i++) {
       var rowValues = values[i];
@@ -679,6 +705,7 @@ function appendTransaction(data) {
 
   var maxCol = CONFIG.MAX_COL;
   var startRow = CONFIG.START_ROW;
+  var skipCol = getSkipColumnIndex(sheet);
   var nextRow = findNextAvailableRow(sheet);
   var lastPopRow = nextRow - 1;
   var tz = (sheet.getParent && sheet.getParent()) ? sheet.getParent().getSpreadsheetTimeZone() : (Session.getScriptTimeZone() || "GMT");
@@ -692,12 +719,12 @@ function appendTransaction(data) {
     sheet.getRange(startRow, 1, 1, maxCol).setValues([newRow]);
     sheet.getRange(startRow, CONFIG.COL.DATE).setNumberFormat("dd mmm yyyy");
     sheet.getRange(startRow, CONFIG.COL.AMOUNT).setNumberFormat("$#,##0.00");
-    setCellSkipState(sheet.getRange(startRow, CONFIG.COL.SKIP), hasSkip);
+    setCellSkipState(sheet.getRange(startRow, skipCol), hasSkip);
     targetRow = startRow;
   } else {
     var count = lastPopRow - startRow + 1;
     var allRows = sheet.getRange(startRow, 1, count, maxCol).getValues();
-    var colMValues = sheet.getRange(startRow, CONFIG.COL.SKIP, count, 1).getValues();
+    var colMValues = sheet.getRange(startRow, skipCol, count, 1).getValues();
     
     var insertIndex = allRows.length;
     if (targetTime > 0) {
@@ -720,7 +747,7 @@ function appendTransaction(data) {
       sheet.getRange(nextRow, 1, 1, maxCol).setValues([newRow]);
       sheet.getRange(nextRow, CONFIG.COL.DATE).setNumberFormat("dd mmm yyyy");
       sheet.getRange(nextRow, CONFIG.COL.AMOUNT).setNumberFormat("$#,##0.00");
-      setCellSkipState(sheet.getRange(nextRow, CONFIG.COL.SKIP), hasSkip);
+      setCellSkipState(sheet.getRange(nextRow, skipCol), hasSkip);
       targetRow = nextRow;
     } else {
       allRows.splice(insertIndex, 0, newRow);
@@ -729,10 +756,10 @@ function appendTransaction(data) {
         sheet.insertRowsAfter(sheet.getMaxRows(), 50);
       }
       sheet.getRange(startRow, 1, allRows.length, maxCol).setValues(allRows);
-      sheet.getRange(startRow, CONFIG.COL.SKIP, colMValues.length, 1).setValues(colMValues);
+      sheet.getRange(startRow, skipCol, colMValues.length, 1).setValues(colMValues);
       sheet.getRange(startRow, CONFIG.COL.DATE, allRows.length, 1).setNumberFormat("dd mmm yyyy");
       sheet.getRange(startRow, CONFIG.COL.AMOUNT, allRows.length, 1).setNumberFormat("$#,##0.00");
-      setCellSkipState(sheet.getRange(startRow + insertIndex, CONFIG.COL.SKIP), hasSkip);
+      setCellSkipState(sheet.getRange(startRow + insertIndex, skipCol), hasSkip);
       targetRow = startRow + insertIndex;
     }
   }
@@ -788,7 +815,8 @@ function editTransaction(data) {
 
   var count = lastPopRow - startRow + 1;
   var allRows = sheet.getRange(startRow, 1, count, maxCol).getValues();
-  var colMValues = sheet.getRange(startRow, CONFIG.COL.SKIP, count, 1).getValues();
+  var skipCol = getSkipColumnIndex(sheet);
+  var colMValues = sheet.getRange(startRow, skipCol, count, 1).getValues();
 
   var origDesc = orig.description ? String(orig.description).trim().toLowerCase() : "";
   var origAmt = parseFloat(String(orig.amount || "").replace(/[^0-9.-]/g, ""));
@@ -860,7 +888,7 @@ function editTransaction(data) {
     sheet.getRange(targetRow, CONFIG.COL.DATE).setNumberFormat("dd mmm yyyy");
     sheet.getRange(targetRow, CONFIG.COL.AMOUNT).setNumberFormat("$#,##0.00");
     if (updated && updated.skip !== undefined) {
-      setCellSkipState(sheet.getRange(targetRow, CONFIG.COL.SKIP), updated.skip);
+      setCellSkipState(sheet.getRange(targetRow, skipCol), updated.skip);
     }
     clearTransactionBorders(sheet);
     SpreadsheetApp.flush();
@@ -882,7 +910,7 @@ function editTransaction(data) {
 
     allRows.splice(targetIndex, 1);
     colMValues.splice(targetIndex, 1);
-    compactAndWriteRows(sheet, allRows, colMValues, count);
+    compactAndWriteRows(sheet, allRows, colMValues, count, skipCol);
 
     var addRes = appendTransaction({
       date: updated.date,
@@ -930,10 +958,10 @@ function editTransaction(data) {
   colMValues.splice(insertIndex, 0, [targetSkip3]);
 
   sheet.getRange(startRow, 1, allRows.length, maxCol).setValues(allRows);
-  sheet.getRange(startRow, CONFIG.COL.SKIP, colMValues.length, 1).setValues(colMValues);
+  sheet.getRange(startRow, skipCol, colMValues.length, 1).setValues(colMValues);
   sheet.getRange(startRow, CONFIG.COL.DATE, allRows.length, 1).setNumberFormat("dd mmm yyyy");
   sheet.getRange(startRow, CONFIG.COL.AMOUNT, allRows.length, 1).setNumberFormat("$#,##0.00");
-  setCellSkipState(sheet.getRange(startRow + insertIndex, CONFIG.COL.SKIP), targetSkip3);
+  setCellSkipState(sheet.getRange(startRow + insertIndex, skipCol), targetSkip3);
   clearTransactionBorders(sheet);
   SpreadsheetApp.flush();
 
@@ -978,7 +1006,8 @@ function deleteLastMatchingTransaction(data) {
   
   var count = lastPopRow - startRow + 1;
   var allRows = sheet.getRange(startRow, 1, count, maxCol).getValues();
-  var colMValues = sheet.getRange(startRow, CONFIG.COL.SKIP, count, 1).getValues();
+  var skipCol = getSkipColumnIndex(sheet);
+  var colMValues = sheet.getRange(startRow, skipCol, count, 1).getValues();
   
   var deleteIndex = -1;
   var dateCol = CONFIG.COL.DATE - 1;
@@ -1071,7 +1100,7 @@ function deleteLastMatchingTransaction(data) {
   var clearedRow = startRow + deleteIndex;
   allRows.splice(deleteIndex, 1);
   colMValues.splice(deleteIndex, 1);
-  compactAndWriteRows(sheet, allRows, colMValues, count);
+  compactAndWriteRows(sheet, allRows, colMValues, count, skipCol);
 
   return { 
     success: true, 
@@ -1117,14 +1146,15 @@ function batchProcessTransactions(data) {
       matrixM.push([s ? true : ""]);
     }
     
+    var skipCol = getSkipColumnIndex(sheet);
     sheet.getRange(targetRow, 1, matrix.length, maxCol).setValues(matrix);
     sheet.getRange(targetRow, CONFIG.COL.DATE, matrix.length, 1).setNumberFormat("dd mmm yyyy");
     sheet.getRange(targetRow, CONFIG.COL.AMOUNT, matrix.length, 1).setNumberFormat("$#,##0.00");
     if (hasAnySkip) {
-      sheet.getRange(targetRow, CONFIG.COL.SKIP, matrixM.length, 1).setValues(matrixM);
+      sheet.getRange(targetRow, skipCol, matrixM.length, 1).setValues(matrixM);
     }
     for (var mr = 0; mr < rows.length; mr++) {
-      setCellSkipState(sheet.getRange(targetRow + mr, CONFIG.COL.SKIP), rows[mr].skip);
+      setCellSkipState(sheet.getRange(targetRow + mr, skipCol), rows[mr].skip);
     }
     clearTransactionBorders(sheet);
     sheetInfo.rows = [];

@@ -122,9 +122,9 @@ These columns calculate your running account balances (Checking, Savings, Venmo,
 - **What you should NOT do**:
   - **Do not edit formulas in Row 3 downward**: These cells calculate running balances after each transaction.
 
-#### Column M: Skip Checkbox
-- **What it is**: An optional checkbox column. Checking this box tells the sheet to skip that transaction when calculating running balances (handy for notes, split reimbursement placeholders, or non-balance adjustments).
-- **How to edit**: Check or uncheck it in the sheet, or toggle the "Skip Account Calculations" switch when editing a transaction in the mobile app.
+#### Column "X": Skip Checkbox
+- **What it is**: An optional checkbox column with header title **"X"** (in Row 1). Checking this box tells the sheet to skip that transaction when calculating running balances (handy for notes, split reimbursement placeholders, or non-balance adjustments). The backend dynamically finds the column titled "X" regardless of where it is positioned (for example, if you add additional account columns).
+- **How to edit**: Check or uncheck it in the sheet, or toggle the "Skip from Calculations" switch when editing a transaction in the mobile app.
 
 ---
 
