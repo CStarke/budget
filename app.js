@@ -13,6 +13,7 @@
     scriptUrl: localStorage.getItem("budget_script_url") || "",
     sheetName: localStorage.getItem("budget_sheet_name") || "Transactions",
     hapticsEnabled: localStorage.getItem("budget_haptics_enabled") !== "false",
+    animationsEnabled: localStorage.getItem("budget_animations_enabled") !== "false",
     accentTheme: localStorage.getItem("budget_accent_theme") || "emerald",
     defaults: {
       category: localStorage.getItem("budget_default_category") || "",
@@ -69,6 +70,7 @@
     settingsModal: document.getElementById("settingsModal"),
     scriptUrlInput: document.getElementById("scriptUrlInput"),
     hapticsToggle: document.getElementById("hapticsToggle"),
+    animationsToggle: document.getElementById("animationsToggle"),
     settingsVersion: document.getElementById("settingsVersion"),
     themePalette: document.getElementById("themePalette"),
     themeNameBadge: document.getElementById("themeNameBadge"),
@@ -1103,8 +1105,68 @@
     }
   }
 
+  // Flat Goop Droplet Explosion Generator with Continuous Quadratic Gravity
+  function triggerGoopBurst(sourceElement, event) {
+    if (!sourceElement) return;
+    const rect = sourceElement.getBoundingClientRect();
+
+    let originX = rect.left + rect.width / 2;
+    let originY = rect.top + rect.height / 2;
+    if (event && event.clientX && event.clientY) {
+      originX = event.clientX;
+      originY = event.clientY;
+    }
+
+    const container = document.createElement("div");
+    container.className = "goop-burst-container";
+    document.body.appendChild(container);
+
+    const dropletCount = 22;
+
+    for (let i = 0; i < dropletCount; i++) {
+      const droplet = document.createElement("div");
+      droplet.className = "goop-droplet";
+
+      // Droplet sizes: mostly 4-8px, with a few juicy 9-11px
+      const size = Math.random() < 0.25
+        ? Math.floor(Math.random() * 3) + 9
+        : Math.floor(Math.random() * 5) + 4;
+
+      droplet.style.width = size + "px";
+      droplet.style.height = size + "px";
+      droplet.style.left = originX + "px";
+      droplet.style.top = originY + "px";
+
+      // Radial burst with continuous quadratic gravity from frame 1
+      const angle = Math.random() * 2 * Math.PI;
+      const distance = Math.floor(Math.random() * 55) + 40;
+      const vx = Math.cos(angle) * distance;
+
+      // Initial upward launch impulse (snappier initial burst)
+      const vy = Math.sin(angle) * distance * 0.8 - (Math.random() * 25 + 18);
+
+      // Continuous downward gravitational pull
+      const gravity = Math.floor(Math.random() * 35) + 55;
+
+      droplet.style.setProperty("--vx", vx + "px");
+      droplet.style.setProperty("--vy", vy + "px");
+      droplet.style.setProperty("--g", gravity + "px");
+
+      const duration = Math.floor(Math.random() * 100) + 440;
+      droplet.style.setProperty("--duration", duration + "ms");
+
+      container.appendChild(droplet);
+    }
+
+    setTimeout(() => {
+      if (container.parentNode) {
+        container.parentNode.removeChild(container);
+      }
+    }, 700);
+  }
+
   // Submit Transaction
-  async function submitTransaction() {
+  async function submitTransaction(e) {
     const amount = currentCents / 100;
 
     // Strict validation: Amount required
@@ -1206,6 +1268,18 @@
     // 3. Immediate tactile feedback
     haptic(15);
 
+    // 3b. Optional Animations: Droplet Splash & Temporary Button Darkening
+    if (state.animationsEnabled) {
+      triggerGoopBurst(elements.btnSubmit, e);
+      if (elements.btnSubmit) elements.btnSubmit.classList.add("bursting");
+      if (elements.btnSubmitText) elements.btnSubmitText.textContent = "Adding Transaction...";
+
+      setTimeout(() => {
+        if (elements.btnSubmit) elements.btnSubmit.classList.remove("bursting");
+        if (elements.btnSubmitText) elements.btnSubmitText.textContent = "Add Transaction";
+      }, 500);
+    }
+
     // 4. Immediate visual confirmation toast
     const formattedAmount = "$" + amount.toFixed(2);
     if (!navigator.onLine) {
@@ -1278,6 +1352,9 @@
     if (elements.hapticsToggle) {
       elements.hapticsToggle.checked = state.hapticsEnabled;
     }
+    if (elements.animationsToggle) {
+      elements.animationsToggle.checked = state.animationsEnabled;
+    }
     if (elements.settingsVersion) {
       elements.settingsVersion.textContent = APP_VERSION;
     }
@@ -1300,6 +1377,10 @@
     if (elements.hapticsToggle) {
       state.hapticsEnabled = elements.hapticsToggle.checked;
       localStorage.setItem("budget_haptics_enabled", state.hapticsEnabled ? "true" : "false");
+    }
+    if (elements.animationsToggle) {
+      state.animationsEnabled = elements.animationsToggle.checked;
+      localStorage.setItem("budget_animations_enabled", state.animationsEnabled ? "true" : "false");
     }
     closeSettings();
     showToast("Settings saved!", "success");
@@ -1449,6 +1530,12 @@
       if (state.hapticsEnabled) {
         haptic(15);
       }
+    });
+  }
+  if (elements.animationsToggle) {
+    elements.animationsToggle.addEventListener("change", (e) => {
+      state.animationsEnabled = e.target.checked;
+      localStorage.setItem("budget_animations_enabled", state.animationsEnabled ? "true" : "false");
     });
   }
   if (elements.settingsVersion) {

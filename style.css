@@ -638,18 +638,71 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  transition: all 0.3s ease;
+  transition: transform 0.08s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.08s ease, box-shadow 0.08s ease;
 }
 
-.btn-submit:active {
-  transform: scale(0.97);
-  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.25);
+.btn-submit:active,
+.btn-submit.bursting {
+  transform: scale(0.96);
+  filter: brightness(0.70);
+  box-shadow: 0 2px 8px var(--accent-glow);
 }
 
 .btn-submit:disabled {
   opacity: 0.6;
   cursor: not-allowed;
   transform: none;
+}
+
+/* Goop Droplet Splash */
+.goop-burst-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9999;
+  overflow: hidden;
+}
+
+.goop-droplet {
+  position: absolute;
+  border-radius: 50%;
+  background-color: var(--accent-color);
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
+  animation: anim-continuous-gravity var(--duration, 460ms) linear forwards;
+}
+
+@keyframes anim-continuous-gravity {
+  0% {
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  20% {
+    transform: translate(-50%, -50%) translate3d(calc(var(--vx) * 0.46), calc(var(--vy) * 0.42 + var(--g) * 0.04), 0) scale(0.96);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(-50%, -50%) translate3d(calc(var(--vx) * 0.74), calc(var(--vy) * 0.70 + var(--g) * 0.20), 0) scale(0.90);
+    opacity: 1;
+  }
+  70% {
+    transform: translate(-50%, -50%) translate3d(calc(var(--vx) * 0.90), calc(var(--vy) * 0.88 + var(--g) * 0.49), 0) scale(0.75);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) translate3d(var(--vx), calc(var(--vy) + var(--g)), 0) scale(0);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goop-burst-container {
+    display: none !important;
+  }
 }
 
 .recent-trigger-btn {
@@ -1040,7 +1093,7 @@ html, body {
 
 .theme-swatch.active {
   border-color: #ffffff;
-  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px var(--swatch-bg, var(--accent-color));
+  box-shadow: 0 0 10px var(--swatch-bg, var(--accent-color));
   transform: scale(1.12);
 }
 
