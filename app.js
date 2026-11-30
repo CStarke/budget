@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v102";
+  const APP_VERSION = "v113";
 
   // State
   const state = {
@@ -19,6 +19,12 @@
       category: localStorage.getItem("budget_default_category") || "",
       from: localStorage.getItem("budget_default_from") || "",
       to: localStorage.getItem("budget_default_to") || ""
+    },
+    roundUp: {
+      unlocked: localStorage.getItem("budget_roundup_unlocked") === "true",
+      from: localStorage.getItem("budget_roundup_from") || "Checking",
+      to: localStorage.getItem("budget_roundup_to") || "Savings",
+      userToggled: null
     },
     selectedDate: getFormattedDate(new Date()),
     selectedCategory: localStorage.getItem("budget_default_category") || "",
@@ -57,6 +63,12 @@
     defaultFromBtnText: document.getElementById("defaultFromBtnText"),
     btnDefaultTo: document.getElementById("btnDefaultTo"),
     defaultToBtnText: document.getElementById("defaultToBtnText"),
+    btnRoundUpToggle: document.getElementById("btnRoundUpToggle"),
+    roundUpSettingsField: document.getElementById("roundUpSettingsField"),
+    btnRoundUpFrom: document.getElementById("btnRoundUpFrom"),
+    roundUpFromBtnText: document.getElementById("roundUpFromBtnText"),
+    btnRoundUpTo: document.getElementById("btnRoundUpTo"),
+    roundUpToBtnText: document.getElementById("roundUpToBtnText"),
     pickerOverlay: document.getElementById("pickerOverlay"),
     pickerBackdrop: document.getElementById("pickerBackdrop"),
     pickerList: document.getElementById("pickerList"),
@@ -374,12 +386,60 @@
     updateButtonDisplay(elements.catBtnText, elements.btnSelectCategory, state.selectedCategory);
     updateButtonDisplay(elements.fromBtnText, elements.btnSelectFrom, state.selectedFrom);
     updateButtonDisplay(elements.toBtnText, elements.btnSelectTo, state.selectedTo);
+    updateRoundUpUI();
   }
 
   function updateDefaultButtons() {
     updateButtonDisplay(elements.defaultCatBtnText, elements.btnDefaultCategory, state.defaults.category, "(None)");
     updateButtonDisplay(elements.defaultFromBtnText, elements.btnDefaultFrom, state.defaults.from, "(None)");
     updateButtonDisplay(elements.defaultToBtnText, elements.btnDefaultTo, state.defaults.to, "(None)");
+  }
+
+  function updateRoundUpSettingsUI() {
+    if (elements.roundUpSettingsField) {
+      elements.roundUpSettingsField.style.display = state.roundUp.unlocked ? "block" : "none";
+    }
+    if (elements.roundUpFromBtnText) {
+      elements.roundUpFromBtnText.textContent = state.roundUp.from || "Checking";
+    }
+    if (elements.roundUpToBtnText) {
+      elements.roundUpToBtnText.textContent = state.roundUp.to || "Savings";
+    }
+  }
+
+  function isRoundUpMatchingAccounts() {
+    const fromMatch = (state.selectedFrom || "").trim().toLowerCase() === (state.roundUp.from || "Checking").trim().toLowerCase();
+    const toMatch = (state.selectedTo || "").trim().toLowerCase() === "spending";
+    return fromMatch && toMatch;
+  }
+
+  function isRoundUpActive() {
+    if (state.roundUp.userToggled !== null) {
+      return state.roundUp.userToggled;
+    }
+    return isRoundUpMatchingAccounts();
+  }
+
+  function updateRoundUpUI() {
+    if (!elements.btnRoundUpToggle) return;
+    if (!state.roundUp.unlocked) {
+      elements.btnRoundUpToggle.style.display = "none";
+      return;
+    }
+    elements.btnRoundUpToggle.style.display = "block";
+
+    const active = isRoundUpActive();
+    const spareCents = (100 - (currentCents % 100)) % 100;
+    const targetAccount = state.roundUp.to || "Savings";
+
+    if (active) {
+      elements.btnRoundUpToggle.classList.remove("inactive");
+      const formattedAmount = (spareCents / 100).toFixed(2);
+      elements.btnRoundUpToggle.textContent = `$${formattedAmount} to ${targetAccount}`;
+    } else {
+      elements.btnRoundUpToggle.classList.add("inactive");
+      elements.btnRoundUpToggle.textContent = "No round up this transaction";
+    }
   }
 
   // Helper to check if an option exists in a field's allowed list
@@ -394,7 +454,7 @@
   // Active Picker Modal State
   let activePickerField = null;
 
-  function openPicker(field, isDefault = false, onSelectCallback = null, customCurrentValue = null) {
+  function openPicker(field, isDefault = false, onSelectCallback = null, customCurrentValue = null, allowNone = true, otherFieldValue = null) {
     activePickerField = field;
     elements.pickerList.innerHTML = "";
 
@@ -408,7 +468,7 @@
       ? customCurrentValue
       : (isDefault ? state.defaults[field] : state[stateKey]);
 
-    if (isDefault || onSelectCallback) {
+    if ((isDefault || onSelectCallback) && allowNone) {
       items.push("(None)");
       if (!currentValue) {
         currentValue = "(None)";
@@ -430,7 +490,9 @@
         const itemLower = item.trim().toLowerCase();
 
         if (customCurrentValue !== null) {
-          const otherVal = field === "from" ? (qfEditorState.to || "") : (qfEditorState.from || "");
+          const otherVal = otherFieldValue !== null
+            ? (otherFieldValue || "")
+            : (field === "from" ? (qfEditorState.to || "") : (qfEditorState.from || ""));
           const otherLower = otherVal.trim().toLowerCase();
           if (otherLower && otherLower !== "(none)") {
             isConflicting = (itemLower === otherLower);
@@ -501,6 +563,7 @@
               state.selectedTo = item;
               state.selectedFrom = "";
             }
+            state.roundUp.userToggled = null;
             updateAllButtons();
             closePicker();
             return;
@@ -565,14 +628,17 @@
               state.selectedTo = item;
               state.selectedFrom = isOptionAllowed("from", prevTo) ? prevTo : "";
             }
+            state.roundUp.userToggled = null;
             showToast("Swapped From and To.", "success");
           } else {
             if (field === "category") {
               state.selectedCategory = item;
             } else if (field === "from") {
               state.selectedFrom = item;
+              state.roundUp.userToggled = null;
             } else if (field === "to") {
               state.selectedTo = item;
+              state.roundUp.userToggled = null;
             }
           }
 
@@ -685,6 +751,8 @@
         elements.amountInput.value.length
       );
     });
+
+    updateRoundUpUI();
   }
 
   // Offline Queue Storage Key & Manager
@@ -1416,6 +1484,21 @@
       amount: amount
     };
 
+    // Calculate Round Up companion transfer if eligible
+    const spareCents = (100 - (currentCents % 100)) % 100;
+    const isRoundUpEligible = state.roundUp.unlocked && isRoundUpActive() && spareCents > 0;
+    let roundUpPayload = null;
+    if (isRoundUpEligible) {
+      roundUpPayload = {
+        date: state.selectedDate,
+        description: `${desc} - Round Up`,
+        category: "Transfer",
+        from: state.roundUp.from || "Checking",
+        to: state.roundUp.to || "Savings",
+        amount: Number((spareCents / 100).toFixed(2))
+      };
+    }
+
     // Helper to perform successful form reset
     function resetFormFields() {
       currentCents = 0;
@@ -1425,6 +1508,7 @@
       state.selectedCategory = state.defaults.category || "";
       state.selectedFrom = state.defaults.from || "";
       state.selectedTo = state.defaults.to || "";
+      state.roundUp.userToggled = null;
       updateAllButtons();
       setDate(getFormattedDate(new Date()));
       if (document.activeElement && typeof document.activeElement.blur === "function") {
@@ -1433,10 +1517,16 @@
     }
 
     // 1. Immediately enqueue to persistent local storage queue (synchronous, <1ms)
-    const pendingCount = enqueueTransaction(payload);
+    enqueueTransaction(payload);
+    if (roundUpPayload) {
+      enqueueTransaction(roundUpPayload);
+    }
 
     // 2. Immediately update local UI (Recent carousel & All Transactions view)
     addRecentTransaction(payload);
+    if (roundUpPayload) {
+      addRecentTransaction(roundUpPayload);
+    }
 
     // 3. Immediate tactile feedback
     haptic(15);
@@ -1455,10 +1545,19 @@
 
     // 4. Immediate visual confirmation toast
     const formattedAmount = "$" + amount.toFixed(2);
-    if (!navigator.onLine) {
-      showToast(`Saved offline (${formattedAmount}). Will sync when online.`, "success");
+    if (roundUpPayload) {
+      const formattedRoundUp = "$" + roundUpPayload.amount.toFixed(2);
+      if (!navigator.onLine) {
+        showToast(`Saved offline (${formattedAmount} + ${formattedRoundUp} round up).`, "success");
+      } else {
+        showToast(`Added ${formattedAmount} (+ ${formattedRoundUp} to ${state.roundUp.to || "Savings"})!`, "success");
+      }
     } else {
-      showToast(`Added ${formattedAmount} to ${state.sheetName || "Transactions"}!`, "success");
+      if (!navigator.onLine) {
+        showToast(`Saved offline (${formattedAmount}). Will sync when online.`, "success");
+      } else {
+        showToast(`Added ${formattedAmount} to ${state.sheetName || "Transactions"}!`, "success");
+      }
     }
 
     // 5. Immediately reset form fields for next entry
@@ -1532,6 +1631,7 @@
       elements.settingsVersion.textContent = APP_VERSION;
     }
     updateDefaultButtons();
+    updateRoundUpSettingsUI();
     updateQueueUI();
     updateThemeUI();
     elements.settingsModal.classList.add("open");
@@ -1627,6 +1727,40 @@
   if (elements.btnDefaultTo) {
     elements.btnDefaultTo.addEventListener("click", () => openPicker("to", true));
   }
+
+  // Round Up Setting Picker & Toggle Listeners
+  if (elements.btnRoundUpFrom) {
+    elements.btnRoundUpFrom.addEventListener("click", () => {
+      openPicker("from", false, (val) => {
+        if (val && val !== "(None)") {
+          state.roundUp.from = val;
+          localStorage.setItem("budget_roundup_from", val);
+          updateRoundUpSettingsUI();
+          updateRoundUpUI();
+        }
+      }, state.roundUp.from, false, state.roundUp.to);
+    });
+  }
+  if (elements.btnRoundUpTo) {
+    elements.btnRoundUpTo.addEventListener("click", () => {
+      openPicker("to", false, (val) => {
+        if (val && val !== "(None)") {
+          state.roundUp.to = val;
+          localStorage.setItem("budget_roundup_to", val);
+          updateRoundUpSettingsUI();
+          updateRoundUpUI();
+        }
+      }, state.roundUp.to, false, state.roundUp.from);
+    });
+  }
+  if (elements.btnRoundUpToggle) {
+    elements.btnRoundUpToggle.addEventListener("click", () => {
+      haptic(12);
+      const currentlyActive = isRoundUpActive();
+      state.roundUp.userToggled = !currentlyActive;
+      updateRoundUpUI();
+    });
+  }
   if (elements.pickerBackdrop) {
     elements.pickerBackdrop.addEventListener("click", closePicker);
   }
@@ -1716,8 +1850,38 @@
   });
   if (elements.settingsVersion) {
     elements.settingsVersion.textContent = APP_VERSION;
+
+    let versionTapCount = 0;
+    let lastVersionTapTime = 0;
+
+    elements.settingsVersion.addEventListener("click", () => {
+      const now = Date.now();
+      if (now - lastVersionTapTime > 2000) {
+        versionTapCount = 0;
+      }
+      lastVersionTapTime = now;
+      versionTapCount++;
+
+      if (versionTapCount >= 5) {
+        versionTapCount = 0;
+        haptic([15, 40, 15]);
+        state.roundUp.unlocked = !state.roundUp.unlocked;
+        localStorage.setItem("budget_roundup_unlocked", state.roundUp.unlocked ? "true" : "false");
+        updateRoundUpSettingsUI();
+        updateRoundUpUI();
+        if (state.roundUp.unlocked) {
+          showToast("Round Up Savings unlocked.", "success");
+        } else {
+          showToast("Round Up Savings hidden.", "info");
+        }
+      } else {
+        haptic(10);
+      }
+    });
   }
-  elements.btnSyncNow.addEventListener("click", () => syncOptions(true));
+  if (elements.btnSyncNow) {
+    elements.btnSyncNow.addEventListener("click", () => syncOptions(true));
+  }
   if (elements.btnSyncQueueNow) {
     elements.btnSyncQueueNow.addEventListener("click", () => processOfflineQueue(true));
   }
@@ -1726,6 +1890,8 @@
   }
 
   initThemeEvents();
+  updateRoundUpSettingsUI();
+  updateRoundUpUI();
 
   // Network and background sync triggers
   window.addEventListener("online", () => {
@@ -1929,6 +2095,7 @@
       if (selected.category) state.selectedCategory = selected.category;
       if (selected.from) state.selectedFrom = selected.from;
       if (selected.to) state.selectedTo = selected.to;
+      state.roundUp.userToggled = null;
       updateAllButtons();
 
       // Expand wheel to 100% width
@@ -2128,6 +2295,7 @@
       state.selectedCategory = state.defaults.category || "";
       state.selectedFrom = state.defaults.from || "";
       state.selectedTo = state.defaults.to || "";
+      state.roundUp.userToggled = null;
       updateAllButtons();
 
       // Clear description

@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=v102">
+  <link rel="stylesheet" href="style.css?v=v113">
 
   <!-- Theme Color Pre-render Script (Zero Flash) -->
   <script>
@@ -189,6 +189,7 @@
 
       <!-- Submit Button -->
       <div class="submit-container">
+        <button type="button" class="btn-round-up-toggle" id="btnRoundUpToggle" style="display: none;">$0.00 to Savings</button>
         <button type="button" class="btn-submit" id="btnSubmit">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="20 6 9 17 4 12"></polyline>
@@ -271,6 +272,25 @@
           </div>
         </div>
 
+        <!-- Round Up Savings Section (Easter Egg) -->
+        <div class="settings-field" id="roundUpSettingsField" style="display: none;">
+          <label class="settings-label" style="font-size: 14px; font-weight: 700; color: #ffffff; margin-bottom: 8px;">Set Round Up Accounts</label>
+          <div class="category-grid" style="grid-template-columns: 1fr 1fr;">
+            <div class="category-col">
+              <div class="category-label">From</div>
+              <button type="button" class="date-pill selector-pill" id="btnRoundUpFrom">
+                <span class="pill-text" id="roundUpFromBtnText">Checking</span>
+              </button>
+            </div>
+            <div class="category-col">
+              <div class="category-label">To</div>
+              <button type="button" class="date-pill selector-pill" id="btnRoundUpTo">
+                <span class="pill-text" id="roundUpToBtnText">Savings</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- Accent Color Theme Section -->
         <div class="settings-field">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -312,15 +332,7 @@
           </label>
         </div>
 
-        <button type="button" class="btn-save-settings" id="btnSaveSettings">Save &amp; Connect</button>
-        <button type="button" class="btn-sync-now" id="btnSyncNow">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="23 4 23 10 17 10"></polyline>
-            <polyline points="1 20 1 14 7 14"></polyline>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-          </svg>
-          Sync Dropdown Chips Now
-        </button>
+        <button type="button" class="btn-save-settings" id="btnSaveSettings">Save &amp; Sync</button>
         <button type="button" class="btn-sync-now btn-qf-settings" id="btnOpenQuickFillSettings">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"></circle>
@@ -779,6 +791,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=v102"></script>
+  <script src="app.js?v=v113"></script>
 </body>
 </html>
