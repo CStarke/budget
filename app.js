@@ -6,249 +6,106 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v113";
+  const APP_VERSION = "v114";
 
-  // State
-  const state = {
-    scriptUrl: localStorage.getItem("budget_script_url") || "",
-    sheetName: localStorage.getItem("budget_sheet_name") || "Transactions",
-    hapticsEnabled: localStorage.getItem("budget_haptics_enabled") !== "false",
-    animationsEnabled: localStorage.getItem("budget_animations_enabled") !== "false",
-    accentTheme: localStorage.getItem("budget_accent_theme") || "emerald",
-    defaults: {
-      category: localStorage.getItem("budget_default_category") || "",
-      from: localStorage.getItem("budget_default_from") || "",
-      to: localStorage.getItem("budget_default_to") || ""
-    },
-    roundUp: {
-      unlocked: localStorage.getItem("budget_roundup_unlocked") === "true",
-      from: localStorage.getItem("budget_roundup_from") || "Checking",
-      to: localStorage.getItem("budget_roundup_to") || "Savings",
-      userToggled: null
-    },
-    selectedDate: getFormattedDate(new Date()),
-    selectedCategory: localStorage.getItem("budget_default_category") || "",
-    selectedFrom: localStorage.getItem("budget_default_from") || "",
-    selectedTo: localStorage.getItem("budget_default_to") || "",
-    options: {
-      category: JSON.parse(localStorage.getItem("budget_options_cat") || "[]"),
-      from: JSON.parse(localStorage.getItem("budget_options_from") || "[]"),
-      to: JSON.parse(localStorage.getItem("budget_options_to") || "[]")
-    }
+  // Centralized Storage Keys, Limits & Timings
+  const STORAGE_KEYS = {
+    scriptUrl: "budget_script_url",
+    sheetName: "budget_sheet_name",
+    hapticsEnabled: "budget_haptics_enabled",
+    animationsEnabled: "budget_animations_enabled",
+    accentTheme: "budget_accent_theme",
+    defaultCategory: "budget_default_category",
+    defaultFrom: "budget_default_from",
+    defaultTo: "budget_default_to",
+    roundUpUnlocked: "budget_roundup_unlocked",
+    roundUpFrom: "budget_roundup_from",
+    roundUpTo: "budget_roundup_to",
+    optionsCat: "budget_options_cat",
+    optionsFrom: "budget_options_from",
+    optionsTo: "budget_options_to",
+    offlineQueue: "budget_offline_queue",
+    recentTxs: "budget_recent_txs",
+    accountBalances: "budget_account_balances",
+    quickFill: "budget_quick_fill_options",
+    allTxs: "budget_all_txs"
   };
 
-  // DOM Elements
-  const elements = {
-    brandLogo: document.getElementById("brandLogo"),
-    amountCard: document.querySelector(".amount-card"),
-    statusDot: document.getElementById("statusDot"),
-    statusText: document.getElementById("statusText"),
-    amountInput: document.getElementById("amountInput"),
-    dateDisplay: document.getElementById("dateDisplay"),
-    btnDateToday: document.getElementById("btnDateToday"),
-    btnDateYesterday: document.getElementById("btnDateYesterday"),
-    btnDateCustom: document.getElementById("btnDateCustom"),
-    customDateLabel: document.getElementById("customDateLabel"),
-    datePicker: document.getElementById("datePicker"),
-    descInput: document.getElementById("descInput"),
-    btnSelectCategory: document.getElementById("btnSelectCategory"),
-    catBtnText: document.getElementById("catBtnText"),
-    btnSelectFrom: document.getElementById("btnSelectFrom"),
-    fromBtnText: document.getElementById("fromBtnText"),
-    btnSelectTo: document.getElementById("btnSelectTo"),
-    toBtnText: document.getElementById("toBtnText"),
-    btnDefaultCategory: document.getElementById("btnDefaultCategory"),
-    defaultCatBtnText: document.getElementById("defaultCatBtnText"),
-    btnDefaultFrom: document.getElementById("btnDefaultFrom"),
-    defaultFromBtnText: document.getElementById("defaultFromBtnText"),
-    btnDefaultTo: document.getElementById("btnDefaultTo"),
-    defaultToBtnText: document.getElementById("defaultToBtnText"),
-    btnRoundUpToggle: document.getElementById("btnRoundUpToggle"),
-    roundUpSettingsField: document.getElementById("roundUpSettingsField"),
-    btnRoundUpFrom: document.getElementById("btnRoundUpFrom"),
-    roundUpFromBtnText: document.getElementById("roundUpFromBtnText"),
-    btnRoundUpTo: document.getElementById("btnRoundUpTo"),
-    roundUpToBtnText: document.getElementById("roundUpToBtnText"),
-    pickerOverlay: document.getElementById("pickerOverlay"),
-    pickerBackdrop: document.getElementById("pickerBackdrop"),
-    pickerList: document.getElementById("pickerList"),
-    btnSubmit: document.getElementById("btnSubmit"),
-    btnSubmitText: document.getElementById("btnSubmitText"),
-    toast: document.getElementById("toast"),
-    toastIcon: document.getElementById("toastIcon"),
-    toastMessage: document.getElementById("toastMessage"),
-    btnOpenSettings: document.getElementById("btnOpenSettings"),
-    btnCloseSettings: document.getElementById("btnCloseSettings"),
-    settingsModal: document.getElementById("settingsModal"),
-    scriptUrlInput: document.getElementById("scriptUrlInput"),
-    hapticsToggle: document.getElementById("hapticsToggle"),
-    animationsToggle: document.getElementById("animationsToggle"),
-    settingsVersion: document.getElementById("settingsVersion"),
-    themePalette: document.getElementById("themePalette"),
-    themeNameBadge: document.getElementById("themeNameBadge"),
-    btnSaveSettings: document.getElementById("btnSaveSettings"),
-    btnSyncNow: document.getElementById("btnSyncNow"),
-    queueBadge: document.getElementById("queueBadge"),
-    queueCount: document.getElementById("queueCount"),
-    queueStatusText: document.getElementById("queueStatusText"),
-    btnSyncQueueNow: document.getElementById("btnSyncQueueNow"),
-    btnOpenRecent: document.getElementById("btnOpenRecent"),
-    btnOpenBalances: document.getElementById("btnOpenBalances"),
-    balancesModal: document.getElementById("balancesModal"),
-    btnRefreshBalances: document.getElementById("btnRefreshBalances"),
-    btnCloseBalances: document.getElementById("btnCloseBalances"),
-    balancesHeroContainer: document.getElementById("balancesHeroContainer"),
-    balancesHeroAmount: document.getElementById("balancesHeroAmount"),
-    balancesHeroSub: document.getElementById("balancesHeroSub"),
-    balancesList: document.getElementById("balancesList"),
-    balancesSyncText: document.getElementById("balancesSyncText"),
-    recentModal: document.getElementById("recentModal"),
-    btnRefreshRecent: document.getElementById("btnRefreshRecent"),
-    btnUndoRecent: document.getElementById("btnUndoRecent"),
-    recentList: document.getElementById("recentList"),
-    descSplitContainer: document.getElementById("descSplitContainer"),
-    quickWheelWrapper: document.getElementById("quickWheelWrapper"),
-    wheelCylinder: document.getElementById("wheelCylinder"),
-    btnWheelReset: document.getElementById("btnWheelReset"),
-    btnOpenQuickFillSettings: document.getElementById("btnOpenQuickFillSettings"),
-    quickFillSettingsModal: document.getElementById("quickFillSettingsModal"),
-    btnCloseQuickFillSettings: document.getElementById("btnCloseQuickFillSettings"),
-    btnAddQuickFillOption: document.getElementById("btnAddQuickFillOption"),
-    btnExportPresets: document.getElementById("btnExportPresets"),
-    btnImportPresets: document.getElementById("btnImportPresets"),
-    importPresetsModal: document.getElementById("importPresetsModal"),
-    importModalTitle: document.getElementById("importModalTitle"),
-    btnCloseImportPresets: document.getElementById("btnCloseImportPresets"),
-    importPasteView: document.getElementById("importPasteView"),
-    btnPasteClipboard: document.getElementById("btnPasteClipboard"),
-    importFallbackContainer: document.getElementById("importFallbackContainer"),
-    importFallbackTextarea: document.getElementById("importFallbackTextarea"),
-    btnSubmitFallbackImport: document.getElementById("btnSubmitFallbackImport"),
-    importConflictView: document.getElementById("importConflictView"),
-    conflictSummaryText: document.getElementById("conflictSummaryText"),
-    btnConflictKeepAll: document.getElementById("btnConflictKeepAll"),
-    btnConflictReplaceAll: document.getElementById("btnConflictReplaceAll"),
-    conflictList: document.getElementById("conflictList"),
-    btnApplyConflictResolution: document.getElementById("btnApplyConflictResolution"),
-    qfSortableList: document.getElementById("qfSortableList"),
-    qfEmptyHint: document.getElementById("qfEmptyHint"),
-    transactionEditorModal: document.getElementById("transactionEditorModal"),
-    qfEditorTitle: document.getElementById("qfEditorTitle"),
-    btnCloseQuickFillEditor: document.getElementById("btnCloseQuickFillEditor"),
-    qfTitleInput: document.getElementById("qfTitleInput"),
-    qfAmountInput: document.getElementById("qfAmountInput"),
-    qfDateField: document.getElementById("qfDateField"),
-    btnQfDate: document.getElementById("btnQfDate"),
-    qfDateText: document.getElementById("qfDateText"),
-    qfDatePicker: document.getElementById("qfDatePicker"),
-    qfCategoryHeaderLabel: document.getElementById("qfCategoryHeaderLabel"),
-    btnQfCategory: document.getElementById("btnQfCategory"),
-    qfCatBtnText: document.getElementById("qfCatBtnText"),
-    btnQfFrom: document.getElementById("btnQfFrom"),
-    qfFromBtnText: document.getElementById("qfFromBtnText"),
-    btnQfTo: document.getElementById("btnQfTo"),
-    qfToBtnText: document.getElementById("qfToBtnText"),
-    btnSaveQuickFillOption: document.getElementById("btnSaveQuickFillOption"),
-    btnDeleteQuickFillOption: document.getElementById("btnDeleteQuickFillOption"),
-    qfSkipRow: document.getElementById("qfSkipRow"),
-    qfSkipToggle: document.getElementById("qfSkipToggle"),
-
-    // All Transactions View
-    btnSeeAllTransactions: document.getElementById("btnSeeAllTransactions"),
-    allTransactionsModal: document.getElementById("allTransactionsModal"),
-    btnBackToRecent: document.getElementById("btnBackToRecent"),
-    allTxCountBadge: document.getElementById("allTxCountBadge"),
-    btnRefreshAllTx: document.getElementById("btnRefreshAllTx"),
-    allTxSearchInput: document.getElementById("allTxSearchInput"),
-    btnClearAllTxSearch: document.getElementById("btnClearAllTxSearch"),
-    btnOpenAllTxFilter: document.getElementById("btnOpenAllTxFilter"),
-    allTransactionsContainer: document.getElementById("allTransactionsContainer"),
-    allTxSentinel: document.getElementById("allTxSentinel"),
-
-    // Filter Modal
-    allTxFilterModal: document.getElementById("allTxFilterModal"),
-    btnCloseAllTxFilter: document.getElementById("btnCloseAllTxFilter"),
-    btnFilterStartDate: document.getElementById("btnFilterStartDate"),
-    filterStartDateText: document.getElementById("filterStartDateText"),
-    filterStartDatePicker: document.getElementById("filterStartDatePicker"),
-    btnFilterEndDate: document.getElementById("btnFilterEndDate"),
-    filterEndDateText: document.getElementById("filterEndDateText"),
-    filterEndDatePicker: document.getElementById("filterEndDatePicker"),
-    filterMinAmount: document.getElementById("filterMinAmount"),
-    filterMaxAmount: document.getElementById("filterMaxAmount"),
-    btnFilterCategory: document.getElementById("btnFilterCategory"),
-    filterCatText: document.getElementById("filterCatText"),
-    btnFilterFrom: document.getElementById("btnFilterFrom"),
-    filterFromText: document.getElementById("filterFromText"),
-    btnFilterTo: document.getElementById("btnFilterTo"),
-    filterToText: document.getElementById("filterToText"),
-    btnApplyAllTxFilters: document.getElementById("btnApplyAllTxFilters"),
-    btnResetAllTxFilters: document.getElementById("btnResetAllTxFilters")
+  const LIMITS = {
+    MAX_CENTS: 99999999,
+    RECENT_TXS: 6,
+    ALL_TX_CHUNK: 50,
+    DROPLET_COUNT: 22
   };
 
-  // Top Status Bar Theme Color Synchronization
-  // =========================================================================
+  const TIMINGS = {
+    TOAST_MS: 3500,
+    ERROR_MS: 1200,
+    POST_WRITE_REFRESH_MS: 1500,
+    EASTER_EGG_MS: 2000,
+    SEARCH_DEBOUNCE_MS: 150,
+    BURST_BTN_MS: 500
+  };
+
+  const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
   const SYSTEM_BAR_COLORS = {
     mainPage: "#090d16",
     darkenedBackdrop: "#000000",
     modalSurface: "#111827"
   };
 
-  function syncSystemBarColors() {
-    const isAllTxOpen = Boolean(
-      elements.allTransactionsModal &&
-      elements.allTransactionsModal.classList.contains("open")
-    );
-    const isAllTxFilterOpen = Boolean(
-      elements.allTxFilterModal &&
-      elements.allTxFilterModal.classList.contains("open")
-    );
-    const isBottomSheetModalOpen = [
-      elements.recentModal,
-      elements.balancesModal,
-      elements.settingsModal,
-      elements.quickFillSettingsModal,
-      elements.transactionEditorModal,
-      elements.importPresetsModal
-    ].some((modal) => modal && modal.classList.contains("open"));
-    const isPickerOpen = Boolean(
-      elements.pickerOverlay &&
-      elements.pickerOverlay.classList.contains("open")
-    );
-
-    let topColor = SYSTEM_BAR_COLORS.mainPage;
-
-    if (isAllTxOpen) {
-      if (isAllTxFilterOpen || isPickerOpen) {
-        // Filter modal or picker overlay open on top of All Transactions
-        topColor = SYSTEM_BAR_COLORS.darkenedBackdrop;
-      } else {
-        // All Transactions full-screen surface (clean #111827)
-        topColor = SYSTEM_BAR_COLORS.modalSurface;
-      }
-    } else if (isBottomSheetModalOpen || isPickerOpen) {
-      // Bottom sheet modal or chip selector over main page: Top status bar darkens (#000000)
-      topColor = SYSTEM_BAR_COLORS.darkenedBackdrop;
-    } else {
-      // Main page (default #090d16)
-      topColor = SYSTEM_BAR_COLORS.mainPage;
-    }
-
-    // Update top status bar / address bar
-    const metaTag = document.getElementById("appThemeColor") || document.querySelector('meta[name="theme-color"]');
-    if (metaTag) {
-      metaTag.setAttribute("content", topColor);
-    }
-  }
-
-  // Default fallback options if sheet hasn't synced yet
   const DEFAULT_OPTIONS = {
     category: ["Groceries", "Dining Out", "Utilities", "Rent/Mortgage", "Transportation", "Entertainment", "Shopping", "Health", "Subscriptions", "Misc"],
     from: ["Checking", "Credit Card", "Cash", "Savings"],
     to: ["Supermarket", "Restaurant", "Amazon", "Gas Station", "Landlord", "Utility Co", "Transfer"]
   };
 
-  // Helper: Format Date to YYYY-MM-DD
+  // Safe Storage Helpers
+  function readStorage(key, fallback = "") {
+    try {
+      const val = localStorage.getItem(key);
+      return val !== null ? val : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function writeStorage(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {
+      console.warn("Storage write failed:", key, e);
+    }
+  }
+
+  function removeStorage(key) {
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {
+      console.warn("Storage remove failed:", key, e);
+    }
+  }
+
+  function readJsonStorage(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed !== null && parsed !== undefined ? parsed : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function writeJsonStorage(key, value) {
+    writeStorage(key, JSON.stringify(value));
+  }
+
+  function generateId(prefix) {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
   function getFormattedDate(date) {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -256,32 +113,314 @@
     return `${y}-${m}-${d}`;
   }
 
-  // Helper: Display Date String (e.g., "13 Nov 2026")
+  function getYesterdayDateStr() {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return getFormattedDate(d);
+  }
+
   function formatHumanDate(dateStr) {
     if (!dateStr) return "Today";
+    let d = null;
     if (typeof dateStr === "string" && dateStr.includes("-")) {
       const parts = dateStr.split("-");
       if (parts.length === 3) {
-        const date = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-        if (!isNaN(date.getTime())) {
-          const day = date.getDate();
-          const month = date.toLocaleString("en-US", { month: "short" });
-          const year = date.getFullYear();
-          return `${day} ${month} ${year}`;
-        }
+        const parsed = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        if (!isNaN(parsed.getTime())) d = parsed;
       }
     }
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      const day = d.getDate();
-      const month = d.toLocaleString("en-US", { month: "short" });
-      const year = d.getFullYear();
-      return `${day} ${month} ${year}`;
+    if (!d) {
+      const parsed = new Date(dateStr);
+      if (!isNaN(parsed.getTime())) d = parsed;
     }
-    return String(dateStr);
+    return d ? `${d.getDate()} ${MONTH_SHORT[d.getMonth()]} ${d.getFullYear()}` : String(dateStr);
   }
 
-  // Haptic feedback helper (subtle, light tactile ticks)
+  function formatCurrency(val) {
+    return "$" + (parseFloat(val) || 0).toFixed(2);
+  }
+
+  function formatBalanceCurrency(num) {
+    if (typeof num !== "number" || isNaN(num)) num = 0;
+    const absVal = Math.abs(num).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    return num < 0 ? `-$${absVal}` : `$${absVal}`;
+  }
+
+  function formatCentsWithCommas(cents) {
+    if (!cents) return "";
+    const dollars = Math.floor(cents / 100);
+    const centPart = String(cents % 100).padStart(2, "0");
+    return `${dollars.toLocaleString("en-US")}.${centPart}`;
+  }
+
+  function parseAtmCents(rawStr) {
+    const rawDigits = String(rawStr || "").replace(/\D/g, "");
+    const cents = parseInt(rawDigits, 10);
+    return isNaN(cents) ? 0 : Math.min(cents, LIMITS.MAX_CENTS);
+  }
+
+  function isSameTransaction(a, b) {
+    if (!a || !b) return false;
+    if (a.id && b.id && a.id === b.id) return true;
+    if (a.sheetName && b.sheetName && a.row && b.row && a.sheetName === b.sheetName && a.row === b.row) return true;
+    const amtA = parseFloat(a.amount);
+    const amtB = parseFloat(b.amount);
+    if (!Number.isFinite(amtA) || !Number.isFinite(amtB)) return false;
+    return a.description === b.description && Math.abs(amtA - amtB) < 0.01 && a.date === b.date;
+  }
+
+  function blurActiveElement() {
+    if (document.activeElement && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
+  }
+
+  function openNativeDatePicker(inputEl) {
+    if (!inputEl) return;
+    if (inputEl.showPicker) {
+      inputEl.showPicker();
+    } else {
+      inputEl.click();
+    }
+  }
+
+  function bindAtmAmountInput(inputEl, onCentsChange) {
+    if (!inputEl) return;
+    const keepCursorEnd = () => {
+      requestAnimationFrame(() => {
+        const len = inputEl.value.length;
+        try { inputEl.setSelectionRange(len, len); } catch (_) {}
+      });
+    };
+    inputEl.addEventListener("input", () => {
+      const cents = parseAtmCents(inputEl.value);
+      inputEl.value = formatCentsWithCommas(cents);
+      keepCursorEnd();
+      if (onCentsChange) onCentsChange(cents);
+    });
+    inputEl.addEventListener("focus", () => {
+      if (parseAtmCents(inputEl.value) > 0) keepCursorEnd();
+    });
+  }
+
+  // Application State
+  const state = {
+    scriptUrl: readStorage(STORAGE_KEYS.scriptUrl, ""),
+    sheetName: readStorage(STORAGE_KEYS.sheetName, "Transactions"),
+    hapticsEnabled: readStorage(STORAGE_KEYS.hapticsEnabled, "true") !== "false",
+    animationsEnabled: readStorage(STORAGE_KEYS.animationsEnabled, "true") !== "false",
+    accentTheme: readStorage(STORAGE_KEYS.accentTheme, "emerald"),
+    defaults: {
+      category: readStorage(STORAGE_KEYS.defaultCategory, ""),
+      from: readStorage(STORAGE_KEYS.defaultFrom, ""),
+      to: readStorage(STORAGE_KEYS.defaultTo, "")
+    },
+    roundUp: {
+      unlocked: readStorage(STORAGE_KEYS.roundUpUnlocked, "false") === "true",
+      from: readStorage(STORAGE_KEYS.roundUpFrom, "Checking") || "Checking",
+      to: readStorage(STORAGE_KEYS.roundUpTo, "Savings") || "Savings",
+      userToggled: null
+    },
+    selectedDate: getFormattedDate(new Date()),
+    selectedCategory: readStorage(STORAGE_KEYS.defaultCategory, ""),
+    selectedFrom: readStorage(STORAGE_KEYS.defaultFrom, ""),
+    selectedTo: readStorage(STORAGE_KEYS.defaultTo, ""),
+    options: {
+      category: readJsonStorage(STORAGE_KEYS.optionsCat, []),
+      from: readJsonStorage(STORAGE_KEYS.optionsFrom, []),
+      to: readJsonStorage(STORAGE_KEYS.optionsTo, [])
+    }
+  };
+
+  // DOM Element Cache
+  const $ = (id) => document.getElementById(id);
+  const elements = {
+    appThemeColorMeta: $("appThemeColor") || document.querySelector('meta[name="theme-color"]'),
+    brandLogo: $("brandLogo"),
+    amountCard: document.querySelector(".amount-card"),
+    statusDot: $("statusDot"),
+    statusText: $("statusText"),
+    amountInput: $("amountInput"),
+    dateDisplay: $("dateDisplay"),
+    btnDateToday: $("btnDateToday"),
+    btnDateYesterday: $("btnDateYesterday"),
+    btnDateCustom: $("btnDateCustom"),
+    customDateLabel: $("customDateLabel"),
+    datePicker: $("datePicker"),
+    descInput: $("descInput"),
+    btnSelectCategory: $("btnSelectCategory"),
+    catBtnText: $("catBtnText"),
+    btnSelectFrom: $("btnSelectFrom"),
+    fromBtnText: $("fromBtnText"),
+    btnSelectTo: $("btnSelectTo"),
+    toBtnText: $("toBtnText"),
+    btnDefaultCategory: $("btnDefaultCategory"),
+    defaultCatBtnText: $("defaultCatBtnText"),
+    btnDefaultFrom: $("btnDefaultFrom"),
+    defaultFromBtnText: $("defaultFromBtnText"),
+    btnDefaultTo: $("btnDefaultTo"),
+    defaultToBtnText: $("defaultToBtnText"),
+    btnRoundUpToggle: $("btnRoundUpToggle"),
+    roundUpSettingsField: $("roundUpSettingsField"),
+    btnRoundUpFrom: $("btnRoundUpFrom"),
+    roundUpFromBtnText: $("roundUpFromBtnText"),
+    btnRoundUpTo: $("btnRoundUpTo"),
+    roundUpToBtnText: $("roundUpToBtnText"),
+    pickerOverlay: $("pickerOverlay"),
+    pickerBackdrop: $("pickerBackdrop"),
+    pickerList: $("pickerList"),
+    btnSubmit: $("btnSubmit"),
+    btnSubmitText: $("btnSubmitText"),
+    toast: $("toast"),
+    toastIcon: $("toastIcon"),
+    toastMessage: $("toastMessage"),
+    btnOpenSettings: $("btnOpenSettings"),
+    btnCloseSettings: $("btnCloseSettings"),
+    settingsModal: $("settingsModal"),
+    scriptUrlInput: $("scriptUrlInput"),
+    hapticsToggle: $("hapticsToggle"),
+    animationsToggle: $("animationsToggle"),
+    settingsVersion: $("settingsVersion"),
+    themePalette: $("themePalette"),
+    themeNameBadge: $("themeNameBadge"),
+    btnSaveSettings: $("btnSaveSettings"),
+    queueBadge: $("queueBadge"),
+    queueCount: $("queueCount"),
+    btnOpenRecent: $("btnOpenRecent"),
+    btnOpenBalances: $("btnOpenBalances"),
+    balancesModal: $("balancesModal"),
+    btnRefreshBalances: $("btnRefreshBalances"),
+    btnCloseBalances: $("btnCloseBalances"),
+    balancesHeroContainer: $("balancesHeroContainer"),
+    balancesHeroAmount: $("balancesHeroAmount"),
+    balancesHeroSub: $("balancesHeroSub"),
+    balancesList: $("balancesList"),
+    balancesSyncText: $("balancesSyncText"),
+    recentModal: $("recentModal"),
+    btnRefreshRecent: $("btnRefreshRecent"),
+    btnUndoRecent: $("btnUndoRecent"),
+    recentList: $("recentList"),
+    descSplitContainer: $("descSplitContainer"),
+    quickWheelWrapper: $("quickWheelWrapper"),
+    wheelCylinder: $("wheelCylinder"),
+    btnWheelReset: $("btnWheelReset"),
+    btnOpenQuickFillSettings: $("btnOpenQuickFillSettings"),
+    quickFillSettingsModal: $("quickFillSettingsModal"),
+    btnCloseQuickFillSettings: $("btnCloseQuickFillSettings"),
+    btnAddQuickFillOption: $("btnAddQuickFillOption"),
+    btnExportPresets: $("btnExportPresets"),
+    btnImportPresets: $("btnImportPresets"),
+    importPresetsModal: $("importPresetsModal"),
+    importModalTitle: $("importModalTitle"),
+    btnCloseImportPresets: $("btnCloseImportPresets"),
+    importPasteView: $("importPasteView"),
+    btnPasteClipboard: $("btnPasteClipboard"),
+    importFallbackContainer: $("importFallbackContainer"),
+    importFallbackTextarea: $("importFallbackTextarea"),
+    btnSubmitFallbackImport: $("btnSubmitFallbackImport"),
+    importConflictView: $("importConflictView"),
+    conflictSummaryText: $("conflictSummaryText"),
+    btnConflictKeepAll: $("btnConflictKeepAll"),
+    btnConflictReplaceAll: $("btnConflictReplaceAll"),
+    conflictList: $("conflictList"),
+    btnApplyConflictResolution: $("btnApplyConflictResolution"),
+    qfSortableList: $("qfSortableList"),
+    qfEmptyHint: $("qfEmptyHint"),
+    transactionEditorModal: $("transactionEditorModal"),
+    qfEditorTitle: $("qfEditorTitle"),
+    btnCloseQuickFillEditor: $("btnCloseQuickFillEditor"),
+    qfTitleInput: $("qfTitleInput"),
+    qfAmountInput: $("qfAmountInput"),
+    qfDateField: $("qfDateField"),
+    btnQfDate: $("btnQfDate"),
+    qfDateText: $("qfDateText"),
+    qfDatePicker: $("qfDatePicker"),
+    qfCategoryHeaderLabel: $("qfCategoryHeaderLabel"),
+    btnQfCategory: $("btnQfCategory"),
+    qfCatBtnText: $("qfCatBtnText"),
+    btnQfFrom: $("btnQfFrom"),
+    qfFromBtnText: $("qfFromBtnText"),
+    btnQfTo: $("btnQfTo"),
+    qfToBtnText: $("qfToBtnText"),
+    btnSaveQuickFillOption: $("btnSaveQuickFillOption"),
+    btnDeleteQuickFillOption: $("btnDeleteQuickFillOption"),
+    qfSkipRow: $("qfSkipRow"),
+    qfSkipToggle: $("qfSkipToggle"),
+    btnSeeAllTransactions: $("btnSeeAllTransactions"),
+    allTransactionsModal: $("allTransactionsModal"),
+    btnBackToRecent: $("btnBackToRecent"),
+    allTxCountBadge: $("allTxCountBadge"),
+    btnRefreshAllTx: $("btnRefreshAllTx"),
+    allTxSearchInput: $("allTxSearchInput"),
+    btnClearAllTxSearch: $("btnClearAllTxSearch"),
+    btnOpenAllTxFilter: $("btnOpenAllTxFilter"),
+    allTransactionsContainer: $("allTransactionsContainer"),
+    allTxSentinel: $("allTxSentinel"),
+    allTxFilterModal: $("allTxFilterModal"),
+    btnCloseAllTxFilter: $("btnCloseAllTxFilter"),
+    btnFilterStartDate: $("btnFilterStartDate"),
+    filterStartDateText: $("filterStartDateText"),
+    filterStartDatePicker: $("filterStartDatePicker"),
+    btnFilterEndDate: $("btnFilterEndDate"),
+    filterEndDateText: $("filterEndDateText"),
+    filterEndDatePicker: $("filterEndDatePicker"),
+    filterMinAmount: $("filterMinAmount"),
+    filterMaxAmount: $("filterMaxAmount"),
+    btnFilterCategory: $("btnFilterCategory"),
+    filterCatText: $("filterCatText"),
+    btnFilterFrom: $("btnFilterFrom"),
+    filterFromText: $("filterFromText"),
+    btnFilterTo: $("btnFilterTo"),
+    filterToText: $("filterToText"),
+    btnApplyAllTxFilters: $("btnApplyAllTxFilters"),
+    btnResetAllTxFilters: $("btnResetAllTxFilters")
+  };
+
+  // =========================================================================
+  // UI Chrome, Modals, Toast, Haptics & Validation Helpers
+  // =========================================================================
+
+  function syncSystemBarColors() {
+    const isAllTxOpen = elements.allTransactionsModal?.classList.contains("open");
+    const isAllTxFilterOpen = elements.allTxFilterModal?.classList.contains("open");
+    const isBottomSheetOpen = [
+      elements.recentModal,
+      elements.balancesModal,
+      elements.settingsModal,
+      elements.quickFillSettingsModal,
+      elements.transactionEditorModal,
+      elements.importPresetsModal
+    ].some((m) => m?.classList.contains("open"));
+    const isPickerOpen = elements.pickerOverlay?.classList.contains("open");
+
+    let topColor = SYSTEM_BAR_COLORS.mainPage;
+    if (isAllTxOpen) {
+      topColor = (isAllTxFilterOpen || isPickerOpen) ? SYSTEM_BAR_COLORS.darkenedBackdrop : SYSTEM_BAR_COLORS.modalSurface;
+    } else if (isBottomSheetOpen || isPickerOpen) {
+      topColor = SYSTEM_BAR_COLORS.darkenedBackdrop;
+    }
+
+    if (elements.appThemeColorMeta) {
+      elements.appThemeColorMeta.setAttribute("content", topColor);
+    }
+  }
+
+  function setModalOpen(modalEl, isOpen) {
+    if (!modalEl) return;
+    modalEl.classList.toggle("open", isOpen);
+    syncSystemBarColors();
+  }
+
+  function bindBackdropClose(modalEl, closeFn) {
+    if (!modalEl) return;
+    modalEl.addEventListener("click", (e) => {
+      if (e.target === modalEl) closeFn();
+    });
+  }
+
   let iosHapticSwitch = null;
   function triggerIOSHaptic() {
     try {
@@ -290,96 +429,89 @@
         iosHapticSwitch.type = "checkbox";
         iosHapticSwitch.setAttribute("switch", "");
         iosHapticSwitch.id = "ios-haptic-trigger";
-        iosHapticSwitch.style.position = "fixed";
-        iosHapticSwitch.style.top = "-9999px";
-        iosHapticSwitch.style.left = "-9999px";
-        iosHapticSwitch.style.opacity = "0";
-        iosHapticSwitch.style.pointerEvents = "none";
+        Object.assign(iosHapticSwitch.style, {
+          position: "fixed",
+          top: "-9999px",
+          left: "-9999px",
+          opacity: "0",
+          pointerEvents: "none"
+        });
         document.body.appendChild(iosHapticSwitch);
       }
-      if (iosHapticSwitch) {
-        iosHapticSwitch.click();
-      }
-    } catch (e) {
-      // Ignore
-    }
+      iosHapticSwitch?.click();
+    } catch (_) {}
   }
 
   function haptic(pattern = 12) {
     if (!state.hapticsEnabled) return;
-    // 1. Android / standard Vibration API
     if ("vibrate" in navigator && typeof navigator.vibrate === "function") {
-      try {
-        navigator.vibrate(pattern);
-      } catch (e) {
-        // Ignore
-      }
+      try { navigator.vibrate(pattern); } catch (_) {}
     }
-    // 2. iOS Taptic Engine workaround (iOS 18+ switch control)
     triggerIOSHaptic();
   }
 
-  // Toast notification
   let toastTimer = null;
   function showToast(message, type = "success") {
+    if (!elements.toast) return;
     clearTimeout(toastTimer);
     elements.toast.className = `toast visible ${type}`;
-    elements.toastIcon.textContent = type === "success" ? "✓" : "⚠";
-    elements.toastMessage.textContent = message;
-
+    if (elements.toastIcon) elements.toastIcon.textContent = type === "success" ? "✓" : "⚠";
+    if (elements.toastMessage) elements.toastMessage.textContent = message;
     toastTimer = setTimeout(() => {
-      elements.toast.className = "toast";
-    }, 3500);
+      if (elements.toast) elements.toast.className = "toast";
+    }, TIMINGS.TOAST_MS);
   }
 
-  // Update Status Indicator
   function updateStatus(status, text) {
-    elements.statusDot.className = `status-dot ${status}`;
-    elements.statusText.textContent = text;
+    if (elements.statusDot) elements.statusDot.className = `status-dot ${status}`;
+    if (elements.statusText) elements.statusText.textContent = text;
   }
 
-  // Set Selected Date
-  function setDate(dateStr, label = null) {
+  function highlightError(el) {
+    if (!el) return;
+    el.classList.add("field-error");
+    setTimeout(() => el.classList.remove("field-error"), TIMINGS.ERROR_MS);
+  }
+
+  function showValidationError(targetEl, focusEl = null) {
+    haptic([20, 30, 20]);
+    highlightError(targetEl);
+    if (focusEl && typeof focusEl.focus === "function") focusEl.focus();
+  }
+
+  // =========================================================================
+  // Date, Selector Pills & Round-Up UI Controllers
+  // =========================================================================
+
+  let currentCents = 0;
+
+  function setDate(dateStr) {
     state.selectedDate = dateStr;
     const today = getFormattedDate(new Date());
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yestStr = getFormattedDate(yesterday);
+    const yestStr = getYesterdayDateStr();
+    const human = formatHumanDate(dateStr);
 
-    elements.btnDateToday.classList.remove("active");
-    elements.btnDateYesterday.classList.remove("active");
-    elements.btnDateCustom.classList.remove("active");
+    elements.btnDateToday?.classList.toggle("active", dateStr === today);
+    elements.btnDateYesterday?.classList.toggle("active", dateStr === yestStr);
+    elements.btnDateCustom?.classList.toggle("active", dateStr !== today && dateStr !== yestStr);
 
-    if (dateStr === today) {
-      elements.btnDateToday.classList.add("active");
-      elements.dateDisplay.textContent = "Today (" + formatHumanDate(dateStr) + ")";
-      elements.customDateLabel.textContent = "Custom";
-    } else if (dateStr === yestStr) {
-      elements.btnDateYesterday.classList.add("active");
-      elements.dateDisplay.textContent = "Yesterday (" + formatHumanDate(dateStr) + ")";
-      elements.customDateLabel.textContent = "Custom";
-    } else {
-      elements.btnDateCustom.classList.add("active");
-      const human = formatHumanDate(dateStr);
-      elements.dateDisplay.textContent = human;
-      elements.customDateLabel.textContent = human;
+    if (elements.dateDisplay) {
+      if (dateStr === today) elements.dateDisplay.textContent = `Today (${human})`;
+      else if (dateStr === yestStr) elements.dateDisplay.textContent = `Yesterday (${human})`;
+      else elements.dateDisplay.textContent = human;
+    }
+    if (elements.customDateLabel) {
+      elements.customDateLabel.textContent = (dateStr === today || dateStr === yestStr) ? "Custom" : human;
     }
   }
 
-  // Update Selector Button Display
   function updateButtonDisplay(textElem, buttonElem, value, placeholder = "Select one") {
     if (!textElem || !buttonElem) return;
-    if (value && String(value).trim().length > 0) {
-      textElem.textContent = value;
-      textElem.className = "pill-text selected";
-      buttonElem.classList.add("has-value");
-      buttonElem.classList.add("active");
-    } else {
-      textElem.textContent = placeholder;
-      textElem.className = "pill-text placeholder";
-      buttonElem.classList.remove("has-value");
-      buttonElem.classList.remove("active");
-    }
+    const hasVal = Boolean(value && String(value).trim().length > 0);
+    textElem.textContent = hasVal ? value : placeholder;
+    textElem.className = hasVal ? "pill-text selected" : "pill-text placeholder";
+    buttonElem.classList.toggle("has-value", hasVal);
+    buttonElem.classList.toggle("active", hasVal);
   }
 
   function updateAllButtons() {
@@ -399,12 +531,8 @@
     if (elements.roundUpSettingsField) {
       elements.roundUpSettingsField.style.display = state.roundUp.unlocked ? "block" : "none";
     }
-    if (elements.roundUpFromBtnText) {
-      elements.roundUpFromBtnText.textContent = state.roundUp.from || "Checking";
-    }
-    if (elements.roundUpToBtnText) {
-      elements.roundUpToBtnText.textContent = state.roundUp.to || "Savings";
-    }
+    if (elements.roundUpFromBtnText) elements.roundUpFromBtnText.textContent = state.roundUp.from || "Checking";
+    if (elements.roundUpToBtnText) elements.roundUpToBtnText.textContent = state.roundUp.to || "Savings";
   }
 
   function isRoundUpMatchingAccounts() {
@@ -414,426 +542,305 @@
   }
 
   function isRoundUpActive() {
-    if (state.roundUp.userToggled !== null) {
-      return state.roundUp.userToggled;
-    }
-    return isRoundUpMatchingAccounts();
+    return state.roundUp.userToggled !== null ? state.roundUp.userToggled : isRoundUpMatchingAccounts();
   }
 
   function updateRoundUpUI() {
-    if (!elements.btnRoundUpToggle) return;
+    const btn = elements.btnRoundUpToggle;
+    if (!btn) return;
     if (!state.roundUp.unlocked) {
-      elements.btnRoundUpToggle.style.display = "none";
+      btn.style.display = "none";
       return;
     }
-    elements.btnRoundUpToggle.style.display = "block";
-
-    const active = isRoundUpActive();
-    const spareCents = (100 - (currentCents % 100)) % 100;
-    const targetAccount = state.roundUp.to || "Savings";
-
-    if (active) {
-      elements.btnRoundUpToggle.classList.remove("inactive");
-      const formattedAmount = (spareCents / 100).toFixed(2);
-      elements.btnRoundUpToggle.textContent = `$${formattedAmount} to ${targetAccount}`;
+    btn.style.display = "block";
+    if (isRoundUpActive()) {
+      const spareCents = (100 - (currentCents % 100)) % 100;
+      btn.classList.remove("inactive");
+      btn.textContent = `${formatCurrency(spareCents / 100)} to ${state.roundUp.to || "Savings"}`;
     } else {
-      elements.btnRoundUpToggle.classList.add("inactive");
-      elements.btnRoundUpToggle.textContent = "No round up this transaction";
+      btn.classList.add("inactive");
+      btn.textContent = "No round up this transaction";
     }
   }
 
-  // Helper to check if an option exists in a field's allowed list
-  function isOptionAllowed(field, optionValue) {
-    if (!optionValue || !String(optionValue).trim()) return false;
-    const allowed = state.options[field] && state.options[field].length > 0 
-      ? state.options[field] 
-      : (DEFAULT_OPTIONS[field] || []);
-    return allowed.some((opt) => opt.trim().toLowerCase() === optionValue.trim().toLowerCase());
+  function getFieldOptions(field) {
+    const opts = state.options[field];
+    return Array.isArray(opts) && opts.length > 0 ? opts : (DEFAULT_OPTIONS[field] || []);
   }
 
-  // Active Picker Modal State
-  let activePickerField = null;
+  function isOptionAllowed(field, optionValue) {
+    if (!optionValue || !String(optionValue).trim()) return false;
+    const target = optionValue.trim().toLowerCase();
+    return getFieldOptions(field).some((opt) => opt.trim().toLowerCase() === target);
+  }
+
+  // =========================================================================
+  // Radial Chip Picker Controller
+  // =========================================================================
+
+  function evaluateAccountConflict(field, itemLower, opposingValue) {
+    if (!opposingValue || opposingValue === "(None)") {
+      return { isConflicting: false, isIncomeSpendingDisallowed: false };
+    }
+    const otherLower = opposingValue.trim().toLowerCase();
+    return {
+      isConflicting: itemLower === otherLower,
+      isIncomeSpendingDisallowed:
+        (field === "from" && itemLower === "income" && otherLower === "spending") ||
+        (field === "to" && itemLower === "spending" && otherLower === "income")
+    };
+  }
+
+  function applyHomescreenSelection(field, item, clearOpposing, swapConflicting) {
+    const opp = field === "from" ? "to" : "from";
+    const oppKey = field === "from" ? "selectedTo" : "selectedFrom";
+    const curKey = `selected${field.charAt(0).toUpperCase() + field.slice(1)}`;
+    const prevCur = state[curKey];
+
+    state[curKey] = item;
+    if (clearOpposing) {
+      state[oppKey] = "";
+    } else if (swapConflicting) {
+      state[oppKey] = isOptionAllowed(opp, prevCur) ? prevCur : "";
+      showToast("Swapped From and To.", "success");
+    }
+    if (field === "from" || field === "to") state.roundUp.userToggled = null;
+    updateAllButtons();
+  }
+
+  function applyDefaultSelection(field, item, clearOpposing, swapConflicting) {
+    const storageKeyMap = {
+      category: STORAGE_KEYS.defaultCategory,
+      from: STORAGE_KEYS.defaultFrom,
+      to: STORAGE_KEYS.defaultTo
+    };
+    const opp = field === "from" ? "to" : "from";
+    const homeKey = `selected${field.charAt(0).toUpperCase() + field.slice(1)}`;
+
+    if (item === "(None)") {
+      state.defaults[field] = "";
+      removeStorage(storageKeyMap[field]);
+      showToast(`Default for ${field} cleared.`, "success");
+    } else if (clearOpposing || swapConflicting) {
+      const prevCur = state.defaults[field];
+      state.defaults[field] = item;
+      writeStorage(storageKeyMap[field], item);
+      state.defaults[opp] = (!clearOpposing && isOptionAllowed(opp, prevCur)) ? prevCur : "";
+      if (state.defaults[opp]) writeStorage(storageKeyMap[opp], state.defaults[opp]);
+      else removeStorage(storageKeyMap[opp]);
+      if (swapConflicting) showToast("Swapped default From and To.", "success");
+    } else {
+      state.defaults[field] = item;
+      writeStorage(storageKeyMap[field], item);
+      showToast(`Default ${field} set to "${item}".`, "success");
+    }
+
+    updateDefaultButtons();
+    if (!state[homeKey]) {
+      state[homeKey] = state.defaults[field];
+      updateAllButtons();
+    }
+  }
 
   function openPicker(field, isDefault = false, onSelectCallback = null, customCurrentValue = null, allowNone = true, otherFieldValue = null) {
-    activePickerField = field;
+    if (!elements.pickerList || !elements.pickerOverlay) return;
     elements.pickerList.innerHTML = "";
 
-    let items = [];
-    let currentValue = "";
-
     const stateKey = `selected${field.charAt(0).toUpperCase() + field.slice(1)}`;
-    const fieldOptions = state.options[field] && state.options[field].length > 0 ? state.options[field] : (DEFAULT_OPTIONS[field] || []);
-    items = [...fieldOptions];
-    currentValue = customCurrentValue !== null
+    const items = [...getFieldOptions(field)];
+    let currentValue = customCurrentValue !== null
       ? customCurrentValue
       : (isDefault ? state.defaults[field] : state[stateKey]);
 
     if ((isDefault || onSelectCallback) && allowNone) {
       items.push("(None)");
-      if (!currentValue) {
-        currentValue = "(None)";
-      }
+      if (!currentValue) currentValue = "(None)";
     }
 
-    if (!items || items.length === 0) {
+    if (items.length === 0) {
       const emptyDiv = document.createElement("div");
-      emptyDiv.style.color = "var(--text-muted)";
-      emptyDiv.style.fontSize = "14px";
-      emptyDiv.style.padding = "10px";
+      emptyDiv.style.cssText = "color: var(--text-muted); font-size: 14px; padding: 10px;";
       emptyDiv.textContent = "No options available";
       elements.pickerList.appendChild(emptyDiv);
     } else {
+      const fragment = document.createDocumentFragment();
+      let opposingVal = "";
+      if (customCurrentValue !== null) {
+        opposingVal = otherFieldValue !== null
+          ? (otherFieldValue || "")
+          : (field === "from" ? (qfEditorState.to || "") : (qfEditorState.from || ""));
+      } else if (!isDefault) {
+        opposingVal = field === "from" ? state.selectedTo : (field === "to" ? state.selectedFrom : "");
+      } else {
+        opposingVal = field === "from" ? state.defaults.to : (field === "to" ? state.defaults.from : "");
+      }
+
       items.forEach((item) => {
-        let isConflicting = false;
-        let isIncomeSpendingDisallowed = false;
-
-        const itemLower = item.trim().toLowerCase();
-
-        if (customCurrentValue !== null) {
-          const otherVal = otherFieldValue !== null
-            ? (otherFieldValue || "")
-            : (field === "from" ? (qfEditorState.to || "") : (qfEditorState.from || ""));
-          const otherLower = otherVal.trim().toLowerCase();
-          if (otherLower && otherLower !== "(none)") {
-            isConflicting = (itemLower === otherLower);
-            isIncomeSpendingDisallowed = 
-              (field === "from" && itemLower === "income" && otherLower === "spending") ||
-              (field === "to" && itemLower === "spending" && otherLower === "income");
-          }
-        } else if (!isDefault) {
-          isConflicting = (field === "from" && state.selectedTo && itemLower === state.selectedTo.trim().toLowerCase()) ||
-                          (field === "to" && state.selectedFrom && itemLower === state.selectedFrom.trim().toLowerCase());
-          
-          isIncomeSpendingDisallowed = 
-            (field === "from" && itemLower === "income" && state.selectedTo && state.selectedTo.trim().toLowerCase() === "spending") ||
-            (field === "to" && itemLower === "spending" && state.selectedFrom && state.selectedFrom.trim().toLowerCase() === "income");
-        } else if (item !== "(None)") {
-          isConflicting = (field === "from" && state.defaults.to && itemLower === state.defaults.to.trim().toLowerCase()) ||
-                          (field === "to" && state.defaults.from && itemLower === state.defaults.from.trim().toLowerCase());
-
-          isIncomeSpendingDisallowed = 
-            (field === "from" && itemLower === "income" && state.defaults.to && state.defaults.to.trim().toLowerCase() === "spending") ||
-            (field === "to" && itemLower === "spending" && state.defaults.from && state.defaults.from.trim().toLowerCase() === "income");
-        }
+        const skipCheck = isDefault && item === "(None)";
+        const { isConflicting, isIncomeSpendingDisallowed } = skipCheck
+          ? { isConflicting: false, isIncomeSpendingDisallowed: false }
+          : evaluateAccountConflict(field, item.trim().toLowerCase(), opposingVal);
 
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `picker-option ${item === currentValue ? "active" : ""}`;
-        if (isConflicting || isIncomeSpendingDisallowed) {
-          btn.style.opacity = "0.35";
-        }
+        if (isConflicting || isIncomeSpendingDisallowed) btn.style.opacity = "0.35";
         btn.textContent = item;
+
         btn.addEventListener("click", () => {
+          haptic(12);
           if (onSelectCallback) {
-            haptic(12);
             onSelectCallback(item);
             closePicker();
             return;
           }
-
-          if (isIncomeSpendingDisallowed) {
-            haptic(12);
-            if (isDefault) {
-              if (field === "from") {
-                state.defaults.from = item;
-                state.defaults.to = "";
-                localStorage.setItem("budget_default_from", item);
-                localStorage.removeItem("budget_default_to");
-              } else if (field === "to") {
-                state.defaults.to = item;
-                state.defaults.from = "";
-                localStorage.setItem("budget_default_to", item);
-                localStorage.removeItem("budget_default_from");
-              }
-              updateDefaultButtons();
-
-              if (!state[`selected${field.charAt(0).toUpperCase() + field.slice(1)}`]) {
-                state[`selected${field.charAt(0).toUpperCase() + field.slice(1)}`] = state.defaults[field];
-                updateAllButtons();
-              }
-              closePicker();
-              return;
-            }
-
-            // Homescreen selection: select item and clear the opposing field
-            if (field === "from") {
-              state.selectedFrom = item;
-              state.selectedTo = "";
-            } else if (field === "to") {
-              state.selectedTo = item;
-              state.selectedFrom = "";
-            }
-            state.roundUp.userToggled = null;
-            updateAllButtons();
-            closePicker();
-            return;
-          }
-
-          haptic(12);
           if (isDefault) {
-            if (item === "(None)") {
-              state.defaults[field] = "";
-              localStorage.removeItem(`budget_default_${field}`);
-              showToast(`Default for ${field} cleared.`, "success");
-            } else if (isConflicting) {
-              // Swap default From and To (clearing if not a valid option for destination field)
-              if (field === "from") {
-                const prevFrom = state.defaults.from;
-                state.defaults.from = item;
-                state.defaults.to = isOptionAllowed("to", prevFrom) ? prevFrom : "";
-                localStorage.setItem("budget_default_from", item);
-                if (state.defaults.to) {
-                  localStorage.setItem("budget_default_to", state.defaults.to);
-                } else {
-                  localStorage.removeItem("budget_default_to");
-                }
-              } else if (field === "to") {
-                const prevTo = state.defaults.to;
-                state.defaults.to = item;
-                state.defaults.from = isOptionAllowed("from", prevTo) ? prevTo : "";
-                localStorage.setItem("budget_default_to", item);
-                if (state.defaults.from) {
-                  localStorage.setItem("budget_default_from", state.defaults.from);
-                } else {
-                  localStorage.removeItem("budget_default_from");
-                }
-              }
-              showToast("Swapped default From and To.", "success");
-            } else {
-              state.defaults[field] = item;
-              localStorage.setItem(`budget_default_${field}`, item);
-              showToast(`Default ${field} set to "${item}".`, "success");
-            }
-            updateDefaultButtons();
-
-            // Also update home button if not currently set
-            if (!state[`selected${field.charAt(0).toUpperCase() + field.slice(1)}`]) {
-              state[`selected${field.charAt(0).toUpperCase() + field.slice(1)}`] = state.defaults[field];
-              updateAllButtons();
-            }
-
-            closePicker();
-            return;
-          }
-
-          // Main Homescreen Selection
-          if (isConflicting) {
-            // Swap From and To entries (clearing if not a valid option for destination field)
-            if (field === "from") {
-              const prevFrom = state.selectedFrom;
-              state.selectedFrom = item;
-              state.selectedTo = isOptionAllowed("to", prevFrom) ? prevFrom : "";
-            } else if (field === "to") {
-              const prevTo = state.selectedTo;
-              state.selectedTo = item;
-              state.selectedFrom = isOptionAllowed("from", prevTo) ? prevTo : "";
-            }
-            state.roundUp.userToggled = null;
-            showToast("Swapped From and To.", "success");
+            applyDefaultSelection(field, item, isIncomeSpendingDisallowed, isConflicting);
           } else {
-            if (field === "category") {
-              state.selectedCategory = item;
-            } else if (field === "from") {
-              state.selectedFrom = item;
-              state.roundUp.userToggled = null;
-            } else if (field === "to") {
-              state.selectedTo = item;
-              state.roundUp.userToggled = null;
-            }
+            applyHomescreenSelection(field, item, isIncomeSpendingDisallowed, isConflicting);
           }
-
-          updateAllButtons();
           closePicker();
         });
-        elements.pickerList.appendChild(btn);
+        fragment.appendChild(btn);
       });
+      elements.pickerList.appendChild(fragment);
     }
 
-    elements.pickerOverlay.classList.add("open");
-    syncSystemBarColors();
+    elements.pickerOverlay.setAttribute("aria-hidden", "false");
+    setModalOpen(elements.pickerOverlay, true);
   }
 
   function closePicker() {
-    elements.pickerOverlay.classList.remove("open");
-    activePickerField = null;
-    syncSystemBarColors();
+    if (!elements.pickerOverlay) return;
+    elements.pickerOverlay.setAttribute("aria-hidden", "true");
+    setModalOpen(elements.pickerOverlay, false);
   }
 
-  function highlightError(element) {
-    if (!element) return;
-    element.classList.add("field-error");
+  // =========================================================================
+  // Network Requests, Offline Queue & Sync Engine
+  // =========================================================================
+
+  let localMutationEpoch = 0;
+  let isSyncingOptions = false;
+  let isSyncingQueue = false;
+  let isFetchingRecent = false;
+  let isFetchingBalances = false;
+  let isFetchingAllTx = false;
+
+  function buildScriptUrl(action) {
+    const sep = state.scriptUrl.includes("?") ? "&" : "?";
+    return `${state.scriptUrl}${sep}action=${encodeURIComponent(action)}&t=${Date.now()}`;
+  }
+
+  function postToScript(payload) {
+    return fetch(state.scriptUrl, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+  }
+
+  function schedulePostWriteRefresh({ includeAllTx = false, includeBalances = false } = {}) {
     setTimeout(() => {
-      element.classList.remove("field-error");
-    }, 1200);
+      fetchRecentTransactionsFromSheet();
+      if (includeAllTx && elements.allTransactionsModal?.classList.contains("open")) {
+        fetchAllTransactionsFromSheet(false);
+      }
+      if (includeBalances && elements.balancesModal?.classList.contains("open")) {
+        fetchAccountBalances(false);
+      }
+    }, TIMINGS.POST_WRITE_REFRESH_MS);
   }
 
-  // Fetch Dropdown Chips from Google Apps Script
   async function syncOptions(showNotification = false) {
     if (!state.scriptUrl) {
       updateStatus("", "Setup required");
       return;
     }
+    if (isSyncingOptions) return;
 
+    isSyncingOptions = true;
+    const epochAtStart = localMutationEpoch;
     updateStatus("syncing", "Syncing chips...");
     try {
-      const fetchUrl = `${state.scriptUrl}${state.scriptUrl.includes("?") ? "&" : "?"}action=getOptions&t=${Date.now()}`;
-      const response = await fetch(fetchUrl);
+      const response = await fetch(buildScriptUrl("getOptions"));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      
+
       const data = await response.json();
-      if (data && data.success && data.options) {
-        const optKeyMap = { category: "cat", from: "from", to: "to" };
-        for (const [field, suffix] of Object.entries(optKeyMap)) {
-          if (data.options[field] && data.options[field].length > 0) {
+      if (data?.success && data.options) {
+        const optKeyMap = {
+          category: STORAGE_KEYS.optionsCat,
+          from: STORAGE_KEYS.optionsFrom,
+          to: STORAGE_KEYS.optionsTo
+        };
+        for (const [field, storageKey] of Object.entries(optKeyMap)) {
+          if (data.options[field]?.length > 0) {
             state.options[field] = data.options[field];
-            localStorage.setItem(`budget_options_${suffix}`, JSON.stringify(data.options[field]));
+            writeJsonStorage(storageKey, data.options[field]);
           }
         }
 
         if (data.sheetName) {
           state.sheetName = data.sheetName;
-          localStorage.setItem("budget_sheet_name", data.sheetName);
+          writeStorage(STORAGE_KEYS.sheetName, data.sheetName);
         }
 
-        if (data.recentTransactions && Array.isArray(data.recentTransactions)) {
+        if (epochAtStart === localMutationEpoch && Array.isArray(data.recentTransactions)) {
           saveRecentTransactions(data.recentTransactions);
-          if (elements.recentModal && elements.recentModal.classList.contains("open")) {
-            renderRecentList();
-          }
+          if (elements.recentModal?.classList.contains("open")) renderRecentList();
         }
 
         updateAllButtons();
         updateStatus("online", `Connected: ${state.sheetName}`);
-        if (showNotification) {
-          showToast(`Synced with ${state.sheetName}!`, "success");
-        }
+        if (showNotification) showToast(`Synced with ${state.sheetName}!`, "success");
       } else {
-        throw new Error(data.error || "Failed to load options");
+        throw new Error(data?.error || "Failed to load options");
       }
     } catch (err) {
       console.warn("Could not sync options with sheet:", err);
       updateStatus("", state.sheetName ? `Offline (${state.sheetName})` : "Disconnected");
-      if (showNotification) {
-        showToast("Could not sync with Google Sheets. Check URL.", "error");
-      }
+      if (showNotification) showToast("Could not sync with Google Sheets. Check URL.", "error");
+    } finally {
+      isSyncingOptions = false;
     }
   }
-
-  // Cent-shifting state (ATM-style currency entry)
-  let currentCents = 0;
-
-  // Format integer cents with thousand-separator commas (e.g. 128567 -> "1,285.67")
-  function formatCentsWithCommas(cents) {
-    if (cents === 0) return "";
-    const dollars = Math.floor(cents / 100);
-    const centPart = String(cents % 100).padStart(2, "0");
-    const formattedDollars = dollars.toLocaleString("en-US");
-    return `${formattedDollars}.${centPart}`;
-  }
-
-  // Parse and clamp raw input digits into valid integer cents (max $999,999.99)
-  function parseAtmCents(rawStr) {
-    const rawDigits = String(rawStr || "").replace(/\D/g, "");
-    let cents = parseInt(rawDigits, 10);
-    if (isNaN(cents)) cents = 0;
-    return Math.min(cents, 99999999);
-  }
-
-  // Handle ATM-style cent-shifting input (e.g. 4 -> 0.04, 50 -> 0.50, 12856 -> 128.56, 128567 -> 1,285.67)
-  function handleAmountInput() {
-    currentCents = parseAtmCents(elements.amountInput.value);
-    elements.amountInput.value = formatCentsWithCommas(currentCents);
-
-    // Keep cursor at the end so typing continues naturally from right to left
-    requestAnimationFrame(() => {
-      elements.amountInput.setSelectionRange(
-        elements.amountInput.value.length,
-        elements.amountInput.value.length
-      );
-    });
-
-    updateRoundUpUI();
-  }
-
-  // Offline Queue Storage Key & Manager
-  const OFFLINE_QUEUE_KEY = "budget_offline_queue";
 
   function getOfflineQueue() {
-    try {
-      return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
-    } catch (e) {
-      return [];
-    }
+    return readJsonStorage(STORAGE_KEYS.offlineQueue, []);
   }
 
   function saveOfflineQueue(queue) {
-    try {
-      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
-    } catch (e) {
-      console.error("Failed to save offline queue:", e);
-    }
+    writeJsonStorage(STORAGE_KEYS.offlineQueue, queue);
   }
 
   function enqueueItem(action, payload) {
     const queue = getOfflineQueue();
-    const prefix = action === "undo" ? "undo_" : action === "edit" ? "edit_" : "tx_";
-    const item = {
-      id: prefix + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
-      queuedAt: Date.now(),
-      action,
-      ...payload
-    };
-    queue.push(item);
+    const prefix = action === "undo" ? "undo" : action === "edit" ? "edit" : "tx";
+    queue.push({ id: generateId(prefix), queuedAt: Date.now(), action, ...payload });
     saveOfflineQueue(queue);
     updateQueueUI();
     return queue.length;
   }
 
-  function enqueueTransaction(payload) { return enqueueItem("add", payload); }
-  function enqueueUndo(payload) { return enqueueItem("undo", payload); }
-  function enqueueEdit(payload) { return enqueueItem("edit", payload); }
-
   function updateQueueUI() {
-    const queue = getOfflineQueue();
-    const count = queue.length;
-
+    const count = getOfflineQueue().length;
     if (elements.queueBadge) {
-      if (count > 0) {
-        elements.queueBadge.style.display = "inline-flex";
-        if (elements.queueCount) elements.queueCount.textContent = count;
-      } else {
-        elements.queueBadge.style.display = "none";
-      }
-    }
-
-    if (elements.queueStatusText) {
-      if (count === 0) {
-        elements.queueStatusText.textContent = "No pending transactions.";
-      } else {
-        elements.queueStatusText.textContent = `${count} pending change${count === 1 ? "" : "s"} waiting to sync.`;
-      }
-    }
-
-    if (elements.btnSyncQueueNow) {
-      elements.btnSyncQueueNow.style.display = count > 0 ? "inline-flex" : "none";
+      elements.queueBadge.style.display = count > 0 ? "inline-flex" : "none";
+      if (count > 0 && elements.queueCount) elements.queueCount.textContent = count;
     }
   }
 
-  let isSyncingQueue = false;
   async function processOfflineQueue(showNotification = false) {
-    if (isSyncingQueue) return;
-    if (!state.scriptUrl) return;
+    if (isSyncingQueue || !state.scriptUrl) return;
 
     const queue = getOfflineQueue();
-    if (!queue || queue.length === 0) {
+    if (!queue.length) {
       updateQueueUI();
       return;
     }
-
     if (!navigator.onLine) {
-      if (showNotification) {
-        showToast("Still offline. Will sync when connection returns.", "error");
-      }
+      if (showNotification) showToast("Still offline. Will sync when connection returns.", "error");
       return;
     }
 
@@ -844,30 +851,7 @@
     const payload = {
       action: "batch",
       transactions: batchItems.map((item) => {
-        if (item.action === "edit" || item.action === "update") {
-          return {
-            action: "edit",
-            row: item.row,
-            original: item.original || {
-              date: item.date,
-              description: item.description,
-              category: item.category,
-              from: item.from,
-              to: item.to,
-              amount: item.amount
-            },
-            updated: item.updated || {
-              date: item.date,
-              description: item.description,
-              category: item.category,
-              from: item.from,
-              to: item.to,
-              amount: item.amount
-            }
-          };
-        }
-        return {
-          action: item.action || "add",
+        const base = {
           date: item.date,
           description: item.description,
           category: item.category,
@@ -875,32 +859,30 @@
           to: item.to,
           amount: item.amount
         };
+        if (item.action === "edit" || item.action === "update") {
+          return {
+            action: "edit",
+            row: item.row,
+            original: item.original || base,
+            updated: item.updated || base
+          };
+        }
+        return { action: item.action || "add", skip: item.skip, ...base };
       })
     };
 
     try {
-      await fetch(state.scriptUrl, {
-        method: "POST",
-        mode: "no-cors",
-        headers: {
-          "Content-Type": "text/plain;charset=utf-8"
-        },
-        body: JSON.stringify(payload)
-      });
+      await postToScript(payload);
 
-      // Safely remove only the items that were included in this batch
-      const currentQueue = getOfflineQueue();
       const batchIds = new Set(batchItems.map((it) => it.id));
-      const remainingQueue = currentQueue.filter((it) => !batchIds.has(it.id));
+      const remainingQueue = getOfflineQueue().filter((it) => !batchIds.has(it.id));
       saveOfflineQueue(remainingQueue);
-
-      const syncedCount = batchItems.length;
       isSyncingQueue = false;
       updateQueueUI();
 
-      if (showNotification || syncedCount > 1) {
+      if (showNotification || batchItems.length > 1) {
         haptic([25, 50, 25]);
-        showToast(`Synced ${syncedCount} pending change${syncedCount === 1 ? "" : "s"} to ${state.sheetName || "Transactions"}!`, "success");
+        showToast(`Synced ${batchItems.length} pending change${batchItems.length === 1 ? "" : "s"} to ${state.sheetName || "Transactions"}!`, "success");
       }
 
       fetchRecentTransactionsFromSheet();
@@ -915,51 +897,35 @@
       console.warn("Batch queue sync failed, will retry:", err);
       isSyncingQueue = false;
       updateQueueUI();
-      if (showNotification) {
-        showToast("Could not sync queue. Check connection.", "error");
-      }
+      if (showNotification) showToast("Could not sync queue. Check connection.", "error");
       updateStatus("", `${queue.length} pending sync`);
     }
   }
 
-  // Recent Transactions Storage & Manager (Last 6 Entries)
-  const RECENT_TRANSACTIONS_LIMIT = 6;
-  const RECENT_TXS_KEY = "budget_recent_txs";
+  // =========================================================================
+  // Recent Transactions, Account Balances & All Transactions Data Stores
+  // =========================================================================
 
   function getRecentTransactions() {
-    try {
-      return JSON.parse(localStorage.getItem(RECENT_TXS_KEY) || "[]");
-    } catch (e) {
-      return [];
-    }
+    return readJsonStorage(STORAGE_KEYS.recentTxs, []);
   }
 
   function saveRecentTransactions(txs) {
-    try {
-      localStorage.setItem(RECENT_TXS_KEY, JSON.stringify(txs.slice(0, RECENT_TRANSACTIONS_LIMIT)));
-    } catch (e) {
-      console.error("Failed to save recent transactions:", e);
-    }
+    writeJsonStorage(STORAGE_KEYS.recentTxs, txs.slice(0, LIMITS.RECENT_TXS));
   }
 
   function addRecentTransaction(tx) {
     const list = getRecentTransactions();
-    const item = {
-      id: "rc_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
-      timestamp: Date.now(),
-      ...tx
-    };
+    const item = { id: generateId("rc"), timestamp: Date.now(), ...tx };
     list.unshift(item);
     saveRecentTransactions(list);
     addToAllTransactions(item);
   }
 
   function removeRecentTransaction(id) {
-    const list = getRecentTransactions().filter((item) => item.id !== id);
-    saveRecentTransactions(list);
+    saveRecentTransactions(getRecentTransactions().filter((item) => item.id !== id));
   }
 
-  let isFetchingRecent = false;
   async function fetchRecentTransactionsFromSheet(showFeedback = false) {
     if (!state.scriptUrl) {
       if (showFeedback) showToast("Please configure Google Script URL in Settings.", "error");
@@ -972,103 +938,71 @@
     if (isFetchingRecent) return;
 
     isFetchingRecent = true;
-    if (elements.btnRefreshRecent) {
-      elements.btnRefreshRecent.classList.add("spinning");
-    }
+    const epochAtStart = localMutationEpoch;
+    elements.btnRefreshRecent?.classList.add("spinning");
     renderRecentList();
 
     try {
-      const fetchUrl = `${state.scriptUrl}${state.scriptUrl.includes("?") ? "&" : "?"}action=recent&t=${Date.now()}`;
-      const response = await fetch(fetchUrl);
+      const response = await fetch(buildScriptUrl("recent"));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
       const data = await response.json();
-      if (data && data.success && Array.isArray(data.recentTransactions)) {
-        saveRecentTransactions(data.recentTransactions);
-        renderRecentList();
+
+      if (data?.success && Array.isArray(data.recentTransactions)) {
+        if (epochAtStart === localMutationEpoch) {
+          saveRecentTransactions(data.recentTransactions);
+          renderRecentList();
+        }
         if (showFeedback) {
           haptic(15);
-          showToast(`Synced ${data.recentTransactions.length} transaction${data.recentTransactions.length === 1 ? "" : "s"} from Sheet.`, "info");
+          const n = data.recentTransactions.length;
+          showToast(`Synced ${n} transaction${n === 1 ? "" : "s"} from Sheet.`, "info");
         }
-      } else if (data && data.error) {
+      } else if (data?.error) {
         console.warn("Sheet returned error:", data.error);
-        if (showFeedback) {
-          showToast(`Sheet: ${data.error}`, "error");
-        }
+        if (showFeedback) showToast(`Sheet: ${data.error}`, "error");
       }
     } catch (err) {
-      console.warn("Failed to fetch recent transactions from sheet:", err);
-      if (showFeedback) {
-        showToast("Could not connect to Sheet. Check your URL.", "error");
-      }
+      console.warn("Failed to fetch recent transactions:", err);
+      if (showFeedback) showToast("Could not connect to Sheet. Check your URL.", "error");
     } finally {
       isFetchingRecent = false;
-      if (elements.btnRefreshRecent) {
-        elements.btnRefreshRecent.classList.remove("spinning");
-      }
+      elements.btnRefreshRecent?.classList.remove("spinning");
       renderRecentList();
     }
   }
 
   function openRecentModal() {
     renderRecentList();
-    if (elements.recentModal) {
-      elements.recentModal.classList.add("open");
-      syncSystemBarColors();
-    }
+    setModalOpen(elements.recentModal, true);
     fetchRecentTransactionsFromSheet();
   }
 
   function closeRecentModal() {
-    if (elements.recentModal) {
-      elements.recentModal.classList.remove("open");
-      syncSystemBarColors();
-    }
+    setModalOpen(elements.recentModal, false);
   }
 
-  // ==========================================================================
-  // Account Balances Screen Logic
-  // ==========================================================================
+  // Account Balances Screen
   let accountBalancesData = null;
-  let isFetchingBalances = false;
 
   function loadCachedBalances() {
-    try {
-      const cached = localStorage.getItem("budget_account_balances");
-      if (cached) {
-        accountBalancesData = JSON.parse(cached);
-      }
-    } catch (e) {
-      console.warn("Failed to parse cached balances", e);
-    }
-  }
-
-  function formatBalanceCurrency(num) {
-    if (typeof num !== "number" || isNaN(num)) num = 0;
-    const absVal = Math.abs(num).toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
-    return num < 0 ? `-$${absVal}` : `$${absVal}`;
+    accountBalancesData = readJsonStorage(STORAGE_KEYS.accountBalances, null);
   }
 
   function renderBalancesUI() {
     if (!elements.balancesList) return;
 
-    if (!accountBalancesData || !Array.isArray(accountBalancesData.accounts) || accountBalancesData.accounts.length === 0) {
+    const accounts = accountBalancesData?.accounts;
+    if (!Array.isArray(accounts) || accounts.length === 0) {
       if (elements.balancesHeroContainer) elements.balancesHeroContainer.style.display = "none";
       elements.balancesList.innerHTML = `
         <div class="recent-empty">
           <div style="font-size: 15px; font-weight: 600; color: #ffffff; margin-bottom: 4px;">No Balances Available</div>
           <div style="font-size: 12px; color: var(--text-muted);">Tap the refresh button above to sync account balances from your sheet.</div>
-        </div>
-      `;
+        </div>`;
       return;
     }
 
     const data = accountBalancesData;
-
-    // Hero Card: if netWorth is present
     if (elements.balancesHeroContainer && data.netWorth !== null && data.netWorth !== undefined) {
       elements.balancesHeroContainer.style.display = "block";
       if (elements.balancesHeroAmount) {
@@ -1076,47 +1010,56 @@
         elements.balancesHeroAmount.className = "balances-hero-amount" + (data.netWorth < 0 ? " negative" : "");
       }
       if (elements.balancesHeroSub) {
-        const rowText = data.asOfRow ? `As of row ${data.asOfRow}` : "As of latest transaction";
-        elements.balancesHeroSub.textContent = rowText;
+        elements.balancesHeroSub.textContent = data.asOfRow ? `As of row ${data.asOfRow}` : "As of latest transaction";
       }
     } else if (elements.balancesHeroContainer) {
       elements.balancesHeroContainer.style.display = "none";
     }
 
-    // List of individual accounts (separate from Hero if Net Worth column exists)
-    const listAccounts = data.accounts.filter(acc => !acc.isNetWorth);
-    const displayList = listAccounts.length > 0 ? listAccounts : data.accounts;
+    const listAccounts = accounts.filter((acc) => !acc.isNetWorth);
+    const displayList = listAccounts.length > 0 ? listAccounts : accounts;
 
-    elements.balancesList.innerHTML = displayList.map(acc => {
-      const isNegative = acc.balance < 0;
-      const amountClass = isNegative ? "balance-amount negative" : "balance-amount positive";
-      const cleanName = String(acc.name || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      const cleanCol = String(acc.column || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      return `
-        <div class="balance-item">
-          <div class="balance-info">
-            <div class="balance-name-row">
-              <span class="balance-name">${cleanName}</span>
-              <span class="balance-col-tag">Col ${cleanCol}</span>
-            </div>
-          </div>
-          <span class="${amountClass}">${formatBalanceCurrency(acc.balance)}</span>
-        </div>
-      `;
-    }).join("");
+    const fragment = document.createDocumentFragment();
+    displayList.forEach((acc) => {
+      const item = document.createElement("div");
+      item.className = "balance-item";
+
+      const info = document.createElement("div");
+      info.className = "balance-info";
+
+      const nameRow = document.createElement("div");
+      nameRow.className = "balance-name-row";
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "balance-name";
+      nameSpan.textContent = String(acc.name || "");
+
+      const colTag = document.createElement("span");
+      colTag.className = "balance-col-tag";
+      colTag.textContent = `Col ${acc.column || ""}`;
+
+      nameRow.append(nameSpan, colTag);
+      info.appendChild(nameRow);
+
+      const amtSpan = document.createElement("span");
+      amtSpan.className = `balance-amount ${acc.balance < 0 ? "negative" : "positive"}`;
+      amtSpan.textContent = formatBalanceCurrency(acc.balance);
+
+      item.append(info, amtSpan);
+      fragment.appendChild(item);
+    });
+    elements.balancesList.innerHTML = "";
+    elements.balancesList.appendChild(fragment);
 
     if (elements.balancesSyncText) {
+      let syncLabel = "Synced from Sheet";
       if (data.updatedAt) {
         try {
-          const d = new Date(data.updatedAt);
-          const timeStr = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-          elements.balancesSyncText.textContent = `Synced today at ${timeStr}`;
-        } catch (e) {
-          elements.balancesSyncText.textContent = "Synced from Sheet";
-        }
-      } else {
-        elements.balancesSyncText.textContent = "Synced from Sheet";
+          const timeStr = new Date(data.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+          if (timeStr && timeStr !== "Invalid Date") syncLabel = `Synced today at ${timeStr}`;
+        } catch (_) {}
       }
+      elements.balancesSyncText.textContent = syncLabel;
     }
   }
 
@@ -1132,20 +1075,19 @@
     if (isFetchingBalances) return;
 
     isFetchingBalances = true;
-    if (elements.btnRefreshBalances) {
-      elements.btnRefreshBalances.classList.add("spinning");
-    }
+    elements.btnRefreshBalances?.classList.add("spinning");
 
     try {
-      const url = `${state.scriptUrl}${state.scriptUrl.includes("?") ? "&" : "?"}action=balances&t=${Date.now()}`;
-      const res = await fetch(url);
+      const res = await fetch(buildScriptUrl("balances"));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (data && data.success && Array.isArray(data.accounts)) {
+
+      if (data?.success && Array.isArray(data.accounts)) {
         accountBalancesData = data;
-        localStorage.setItem("budget_account_balances", JSON.stringify(data));
+        writeJsonStorage(STORAGE_KEYS.accountBalances, data);
         renderBalancesUI();
         if (showFeedback) showToast(`Synced balances for ${data.accounts.length} accounts`, "success");
-      } else if (data && data.categories) {
+      } else if (data?.categories) {
         if (showFeedback) showToast("Please update Google Apps Script to enable balances.", "info");
       } else if (showFeedback) {
         showToast("Could not retrieve balances from sheet.", "info");
@@ -1155,27 +1097,19 @@
       if (showFeedback) showToast("Could not sync balances (offline?)", "error");
     } finally {
       isFetchingBalances = false;
-      if (elements.btnRefreshBalances) {
-        elements.btnRefreshBalances.classList.remove("spinning");
-      }
+      elements.btnRefreshBalances?.classList.remove("spinning");
     }
   }
 
   function openBalancesModal() {
     loadCachedBalances();
     renderBalancesUI();
-    if (elements.balancesModal) {
-      elements.balancesModal.classList.add("open");
-      syncSystemBarColors();
-    }
+    setModalOpen(elements.balancesModal, true);
     fetchAccountBalances(false);
   }
 
   function closeBalancesModal() {
-    if (elements.balancesModal) {
-      elements.balancesModal.classList.remove("open");
-      syncSystemBarColors();
-    }
+    setModalOpen(elements.balancesModal, false);
   }
 
   function createTransactionRow(item, showDate = true) {
@@ -1199,43 +1133,24 @@
       meta.textContent = `${dateDisplay} · ${cat}${skipSuffix}`;
     } else {
       const fromTo = (item.from && item.to) ? `${item.from} → ${item.to}` : (item.from || item.to || "");
-      const flowPart = fromTo ? ` · ${fromTo}` : "";
-      meta.textContent = `${cat}${flowPart}${skipSuffix}`;
+      meta.textContent = `${cat}${fromTo ? ` · ${fromTo}` : ""}${skipSuffix}`;
     }
-
-    info.appendChild(desc);
-    info.appendChild(meta);
+    info.append(desc, meta);
 
     const right = document.createElement("div");
     right.className = "recent-right";
 
     const amt = document.createElement("div");
     amt.className = "recent-amount";
-    amt.textContent = "$" + parseFloat(item.amount || 0).toFixed(2);
+    amt.textContent = formatCurrency(item.amount);
 
-    // Color coding:
-    // Red if "To" was spending
-    // Green if "From" was income
-    // Yellow if neither
     const toVal = (item.to || "").trim().toLowerCase();
     const fromVal = (item.from || "").trim().toLowerCase();
-
-    if (toVal === "spending") {
-      amt.style.color = "#f87171"; // Red
-    } else if (fromVal === "income") {
-      amt.style.color = "#34d399"; // Green
-    } else {
-      amt.style.color = "#facc15"; // Yellow
-    }
+    amt.style.color = toVal === "spending" ? "#f87171" : fromVal === "income" ? "#34d399" : "#facc15";
 
     right.appendChild(amt);
-    row.appendChild(info);
-    row.appendChild(right);
-
-    row.addEventListener("click", () => {
-      openTransactionEditor(item);
-    });
-
+    row.append(info, right);
+    row.addEventListener("click", () => openTransactionEditor(item));
     return row;
   }
 
@@ -1245,223 +1160,153 @@
 
     const list = getRecentTransactions();
     if (elements.btnUndoRecent) {
-      elements.btnUndoRecent.style.display = (list && list.length > 0) ? "inline-flex" : "none";
+      elements.btnUndoRecent.style.display = list.length > 0 ? "inline-flex" : "none";
     }
 
-    if (!list || list.length === 0) {
+    if (list.length === 0) {
       const empty = document.createElement("div");
       empty.className = "recent-empty";
-      empty.textContent = isFetchingRecent 
-        ? "Loading recent transactions from Sheet..." 
-        : "No recent transactions found.";
+      empty.textContent = isFetchingRecent ? "Loading recent transactions from Sheet..." : "No recent transactions found.";
       elements.recentList.appendChild(empty);
       return;
     }
 
-    list.forEach((item) => {
-      elements.recentList.appendChild(createTransactionRow(item));
-    });
+    const fragment = document.createDocumentFragment();
+    list.forEach((item) => fragment.appendChild(createTransactionRow(item)));
+    elements.recentList.appendChild(fragment);
   }
 
   async function undoTransaction(item) {
     haptic(15);
+    localMutationEpoch++;
 
-    // 1. Remove from recent list
     removeRecentTransaction(item.id);
     renderRecentList();
-
-    // 1b. Remove from all transactions list
     removeFromAllTransactions(item);
 
-    // 2. Remove from offline queue if it hasn't synced yet
     const queue = getOfflineQueue();
-    const filteredQueue = queue.filter(
-      (q) => !(q.description === item.description && Math.abs(q.amount - item.amount) < 0.01 && q.date === item.date)
-    );
+    const filteredQueue = queue.filter((q) => !isSameTransaction(q, item));
     const wasInOfflineQueue = filteredQueue.length !== queue.length;
+
+    const undoPayload = {
+      row: item.row,
+      date: item.date,
+      description: item.description,
+      category: item.category,
+      from: item.from,
+      to: item.to,
+      amount: item.amount
+    };
 
     if (wasInOfflineQueue) {
       saveOfflineQueue(filteredQueue);
       updateQueueUI();
-    } else {
-      // 3. Dispatch undo request to Google Sheet (or queue offline if disconnected)
-      if (navigator.onLine && state.scriptUrl) {
-        try {
-          await fetch(state.scriptUrl, {
-            method: "POST",
-            mode: "no-cors",
-            headers: {
-              "Content-Type": "text/plain;charset=utf-8"
-            },
-            body: JSON.stringify({
-              action: "undo",
-              sheetName: item.sheetName || null,
-              row: item.row,
-              date: item.date,
-              description: item.description,
-              category: item.category,
-              from: item.from,
-              to: item.to,
-              amount: item.amount
-            })
-          });
-
-          setTimeout(() => {
-            fetchRecentTransactionsFromSheet();
-            if (elements.balancesModal && elements.balancesModal.classList.contains("open")) {
-              fetchAccountBalances(false);
-            }
-          }, 1500);
-        } catch (e) {
-          console.warn("Could not dispatch undo to sheet, queueing offline:", e);
-          enqueueUndo({
-            row: item.row,
-            date: item.date,
-            description: item.description,
-            category: item.category,
-            from: item.from,
-            to: item.to,
-            amount: item.amount
-          });
-        }
-      } else {
-        // Offline: Queue undo action to sync automatically once reconnected
-        enqueueUndo({
-          row: item.row,
-          date: item.date,
-          description: item.description,
-          category: item.category,
-          from: item.from,
-          to: item.to,
-          amount: item.amount
-        });
+    } else if (navigator.onLine && state.scriptUrl) {
+      try {
+        await postToScript({ action: "undo", sheetName: item.sheetName || null, ...undoPayload });
+        schedulePostWriteRefresh({ includeBalances: true });
+      } catch (e) {
+        console.warn("Could not dispatch undo to sheet, queueing offline:", e);
+        enqueueItem("undo", undoPayload);
       }
+    } else {
+      enqueueItem("undo", undoPayload);
     }
 
     closeRecentModal();
-    if (!wasInOfflineQueue && !navigator.onLine) {
-      showToast("Transaction undone. Offline undo queued to sync.", "info");
-    } else {
-      showToast("Transaction undone.", "success");
-    }
+    showToast(!wasInOfflineQueue && !navigator.onLine ? "Transaction undone. Offline undo queued to sync." : "Transaction undone.", !wasInOfflineQueue && !navigator.onLine ? "info" : "success");
   }
 
-  // Flat Goop Droplet Explosion Generator with Continuous Quadratic Gravity
+  // =========================================================================
+  // Goop Droplet Animation & Transaction Submission
+  // =========================================================================
+
   function triggerGoopBurst(sourceElement, event) {
     if (!sourceElement) return;
     const rect = sourceElement.getBoundingClientRect();
-
-    let originX = rect.left + rect.width / 2;
-    let originY = rect.top + rect.height / 2;
-    if (event && event.clientX && event.clientY) {
-      originX = event.clientX;
-      originY = event.clientY;
-    }
+    const originX = (event?.clientX && event?.clientY) ? event.clientX : rect.left + rect.width / 2;
+    const originY = (event?.clientX && event?.clientY) ? event.clientY : rect.top + rect.height / 2;
 
     const container = document.createElement("div");
     container.className = "goop-burst-container";
-    document.body.appendChild(container);
 
-    const dropletCount = 22;
-
-    for (let i = 0; i < dropletCount; i++) {
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < LIMITS.DROPLET_COUNT; i++) {
       const droplet = document.createElement("div");
       droplet.className = "goop-droplet";
-
-      // Droplet sizes: mostly 4-8px, with a few juicy 9-11px
-      const size = Math.random() < 0.25
-        ? Math.floor(Math.random() * 3) + 9
-        : Math.floor(Math.random() * 5) + 4;
-
-      droplet.style.width = size + "px";
-      droplet.style.height = size + "px";
-      droplet.style.left = originX + "px";
-      droplet.style.top = originY + "px";
-
-      // Radial burst with continuous quadratic gravity from frame 1
+      const size = Math.random() < 0.25 ? Math.floor(Math.random() * 3) + 9 : Math.floor(Math.random() * 5) + 4;
       const angle = Math.random() * 2 * Math.PI;
       const distance = Math.floor(Math.random() * 55) + 40;
       const vx = Math.cos(angle) * distance;
-
-      // Initial upward launch impulse (snappier initial burst)
       const vy = Math.sin(angle) * distance * 0.8 - (Math.random() * 25 + 18);
-
-      // Continuous downward gravitational pull
       const gravity = Math.floor(Math.random() * 35) + 55;
-
-      droplet.style.setProperty("--vx", vx + "px");
-      droplet.style.setProperty("--vy", vy + "px");
-      droplet.style.setProperty("--g", gravity + "px");
-
       const duration = Math.floor(Math.random() * 100) + 440;
-      droplet.style.setProperty("--duration", duration + "ms");
 
-      container.appendChild(droplet);
+      Object.assign(droplet.style, {
+        width: `${size}px`,
+        height: `${size}px`,
+        left: `${originX}px`,
+        top: `${originY}px`
+      });
+      droplet.style.setProperty("--vx", `${vx}px`);
+      droplet.style.setProperty("--vy", `${vy}px`);
+      droplet.style.setProperty("--g", `${gravity}px`);
+      droplet.style.setProperty("--duration", `${duration}ms`);
+      fragment.appendChild(droplet);
     }
 
-    setTimeout(() => {
-      if (container.parentNode) {
-        container.parentNode.removeChild(container);
-      }
-    }, 700);
+    container.appendChild(fragment);
+    document.body.appendChild(container);
+    setTimeout(() => container.remove(), 700);
   }
 
-  // Submit Transaction
+  function resetTransactionForm() {
+    currentCents = 0;
+    if (elements.amountInput) elements.amountInput.value = "";
+    if (elements.descInput) elements.descInput.value = "";
+    resetWheelToBlank();
+    state.selectedCategory = state.defaults.category || "";
+    state.selectedFrom = state.defaults.from || "";
+    state.selectedTo = state.defaults.to || "";
+    state.roundUp.userToggled = null;
+    updateAllButtons();
+    setDate(getFormattedDate(new Date()));
+    blurActiveElement();
+  }
+
+  let submitBurstTimer = null;
+
   async function submitTransaction(e) {
     const amount = currentCents / 100;
-
-    // Strict validation: Amount required
     if (currentCents <= 0 || isNaN(amount)) {
-      haptic([20, 30, 20]);
-      const card = elements.amountCard || elements.amountInput.closest(".amount-card");
-      highlightError(card);
-      elements.amountInput.focus();
+      const card = elements.amountCard || elements.amountInput?.closest(".amount-card");
+      showValidationError(card, elements.amountInput);
       return;
     }
 
-    // Strict validation: Description required
-    const desc = activeQuickFill ? activeQuickFill.title : elements.descInput.value.trim();
+    const desc = activeQuickFill ? activeQuickFill.title : (elements.descInput?.value.trim() || "");
     if (!desc) {
-      haptic([20, 30, 20]);
-      highlightError(elements.descInput);
-      elements.descInput.focus();
+      showValidationError(elements.descInput, elements.descInput);
       return;
     }
 
-    // Strict validation: Category required
-    if (!state.selectedCategory) {
-      haptic([20, 30, 20]);
-      highlightError(elements.btnSelectCategory);
-      openPicker("category");
-      return;
+    const requiredFields = [
+      { key: "selectedCategory", field: "category", el: elements.btnSelectCategory },
+      { key: "selectedFrom", field: "from", el: elements.btnSelectFrom },
+      { key: "selectedTo", field: "to", el: elements.btnSelectTo }
+    ];
+    for (const req of requiredFields) {
+      if (!state[req.key]) {
+        haptic([20, 30, 20]);
+        highlightError(req.el);
+        openPicker(req.field);
+        return;
+      }
     }
 
-    // Strict validation: From required
-    if (!state.selectedFrom) {
-      haptic([20, 30, 20]);
-      highlightError(elements.btnSelectFrom);
-      openPicker("from");
-      return;
-    }
-
-    // Strict validation: To required
-    if (!state.selectedTo) {
-      haptic([20, 30, 20]);
-      highlightError(elements.btnSelectTo);
-      openPicker("to");
-      return;
-    }
-
-    // Strict validation: From and To cannot be the same
-    if (state.selectedFrom.trim().toLowerCase() === state.selectedTo.trim().toLowerCase()) {
-      haptic([20, 30, 20]);
-      highlightError(elements.btnSelectFrom);
-      highlightError(elements.btnSelectTo);
-      return;
-    }
-
-    // Strict validation: From cannot be Income and To cannot be Spending at the same time
-    if (state.selectedFrom.trim().toLowerCase() === "income" && state.selectedTo.trim().toLowerCase() === "spending") {
+    const fromLower = state.selectedFrom.trim().toLowerCase();
+    const toLower = state.selectedTo.trim().toLowerCase();
+    if (fromLower === toLower || (fromLower === "income" && toLower === "spending")) {
       haptic([20, 30, 20]);
       highlightError(elements.btnSelectFrom);
       highlightError(elements.btnSelectTo);
@@ -1475,562 +1320,213 @@
       return;
     }
 
+    localMutationEpoch++;
+
     const payload = {
       date: state.selectedDate,
       description: desc,
       category: state.selectedCategory,
       from: state.selectedFrom,
       to: state.selectedTo,
-      amount: amount
+      amount
     };
 
-    // Calculate Round Up companion transfer if eligible
     const spareCents = (100 - (currentCents % 100)) % 100;
-    const isRoundUpEligible = state.roundUp.unlocked && isRoundUpActive() && spareCents > 0;
-    let roundUpPayload = null;
-    if (isRoundUpEligible) {
-      roundUpPayload = {
-        date: state.selectedDate,
-        description: `${desc} - Round Up`,
-        category: "Transfer",
-        from: state.roundUp.from || "Checking",
-        to: state.roundUp.to || "Savings",
-        amount: Number((spareCents / 100).toFixed(2))
-      };
-    }
+    const roundUpPayload = (state.roundUp.unlocked && isRoundUpActive() && spareCents > 0)
+      ? {
+          date: state.selectedDate,
+          description: `${desc} - Round Up`,
+          category: "Transfer",
+          from: state.roundUp.from || "Checking",
+          to: state.roundUp.to || "Savings",
+          amount: Number((spareCents / 100).toFixed(2))
+        }
+      : null;
 
-    // Helper to perform successful form reset
-    function resetFormFields() {
-      currentCents = 0;
-      elements.amountInput.value = "";
-      elements.descInput.value = "";
-      resetWheelToBlank();
-      state.selectedCategory = state.defaults.category || "";
-      state.selectedFrom = state.defaults.from || "";
-      state.selectedTo = state.defaults.to || "";
-      state.roundUp.userToggled = null;
-      updateAllButtons();
-      setDate(getFormattedDate(new Date()));
-      if (document.activeElement && typeof document.activeElement.blur === "function") {
-        document.activeElement.blur();
-      }
-    }
-
-    // 1. Immediately enqueue to persistent local storage queue (synchronous, <1ms)
-    enqueueTransaction(payload);
-    if (roundUpPayload) {
-      enqueueTransaction(roundUpPayload);
-    }
-
-    // 2. Immediately update local UI (Recent carousel & All Transactions view)
+    enqueueItem("add", payload);
     addRecentTransaction(payload);
     if (roundUpPayload) {
+      enqueueItem("add", roundUpPayload);
       addRecentTransaction(roundUpPayload);
     }
 
-    // 3. Immediate tactile feedback
     haptic(15);
 
-    // 3b. Optional Animations: Droplet Splash & Temporary Button Darkening
     if (state.animationsEnabled) {
       triggerGoopBurst(elements.btnSubmit, e);
-      if (elements.btnSubmit) elements.btnSubmit.classList.add("bursting");
+      clearTimeout(submitBurstTimer);
+      elements.btnSubmit?.classList.add("bursting");
       if (elements.btnSubmitText) elements.btnSubmitText.textContent = "Adding Transaction...";
-
-      setTimeout(() => {
-        if (elements.btnSubmit) elements.btnSubmit.classList.remove("bursting");
+      submitBurstTimer = setTimeout(() => {
+        elements.btnSubmit?.classList.remove("bursting");
         if (elements.btnSubmitText) elements.btnSubmitText.textContent = "Add Transaction";
-      }, 500);
+      }, TIMINGS.BURST_BTN_MS);
     }
 
-    // 4. Immediate visual confirmation toast
-    const formattedAmount = "$" + amount.toFixed(2);
+    const formattedAmount = formatCurrency(amount);
     if (roundUpPayload) {
-      const formattedRoundUp = "$" + roundUpPayload.amount.toFixed(2);
-      if (!navigator.onLine) {
-        showToast(`Saved offline (${formattedAmount} + ${formattedRoundUp} round up).`, "success");
-      } else {
-        showToast(`Added ${formattedAmount} (+ ${formattedRoundUp} to ${state.roundUp.to || "Savings"})!`, "success");
-      }
+      const formattedRoundUp = formatCurrency(roundUpPayload.amount);
+      showToast(
+        navigator.onLine
+          ? `Added ${formattedAmount} (+ ${formattedRoundUp} to ${state.roundUp.to || "Savings"})!`
+          : `Saved offline (${formattedAmount} + ${formattedRoundUp} round up).`,
+        "success"
+      );
     } else {
-      if (!navigator.onLine) {
-        showToast(`Saved offline (${formattedAmount}). Will sync when online.`, "success");
-      } else {
-        showToast(`Added ${formattedAmount} to ${state.sheetName || "Transactions"}!`, "success");
-      }
+      showToast(
+        navigator.onLine
+          ? `Added ${formattedAmount} to ${state.sheetName || "Transactions"}!`
+          : `Saved offline (${formattedAmount}). Will sync when online.`,
+        "success"
+      );
     }
 
-    // 5. Immediately reset form fields for next entry
-    resetFormFields();
-
-    // 6. Asynchronously trigger background queue sync (non-blocking)
-    if (navigator.onLine) {
-      processOfflineQueue(false);
-    }
+    resetTransactionForm();
+    if (navigator.onLine) processOfflineQueue(false);
   }
 
   // =========================================================================
-  // Theme & Accent Customization Controller (7 Preset Palette)
+  // Theme & Settings Modal Controllers
   // =========================================================================
+
+  function updateThemeUI() {
+    const themeId = state.accentTheme || "emerald";
+    if (elements.themePalette) {
+      elements.themePalette.querySelectorAll(".theme-swatch").forEach((s) => {
+        s.classList.toggle("active", s.dataset.themeId === themeId);
+      });
+    }
+    if (elements.themeNameBadge) {
+      const activeSwatch = elements.themePalette?.querySelector(`.theme-swatch[data-theme-id="${themeId}"]`);
+      elements.themeNameBadge.textContent = activeSwatch?.dataset.themeName || "Emerald";
+    }
+  }
 
   function applyTheme(themeId) {
     state.accentTheme = themeId;
-    localStorage.setItem("budget_accent_theme", themeId);
+    writeStorage(STORAGE_KEYS.accentTheme, themeId);
     document.documentElement.setAttribute("data-theme", themeId);
     updateThemeUI();
   }
 
-  function updateThemeUI() {
-    const themeId = state.accentTheme || "emerald";
-
-    // Update active ring on swatches
-    if (elements.themePalette) {
-      const swatches = elements.themePalette.querySelectorAll(".theme-swatch");
-      swatches.forEach((s) => {
-        s.classList.toggle("active", s.dataset.themeId === themeId);
-      });
-    }
-
-    // Update theme name badge in Settings
-    if (elements.themeNameBadge) {
-      const activeSwatch = elements.themePalette ? elements.themePalette.querySelector(`.theme-swatch[data-theme-id="${themeId}"]`) : null;
-      elements.themeNameBadge.textContent = activeSwatch ? (activeSwatch.dataset.themeName || themeId) : "Emerald";
-    }
-  }
-
   function initTheme() {
-    const savedTheme = localStorage.getItem("budget_accent_theme") || "emerald";
-    state.accentTheme = savedTheme;
-    applyTheme(savedTheme);
+    document.documentElement.setAttribute("data-theme", state.accentTheme || "emerald");
+    updateThemeUI();
+    elements.themePalette?.addEventListener("click", (e) => {
+      const swatch = e.target.closest(".theme-swatch");
+      if (!swatch) return;
+      const themeId = swatch.dataset.themeId;
+      if (themeId) {
+        haptic(10);
+        applyTheme(themeId);
+      }
+    });
   }
 
-  function initThemeEvents() {
-    if (elements.themePalette) {
-      elements.themePalette.addEventListener("click", (e) => {
-        const swatch = e.target.closest(".theme-swatch");
-        if (!swatch) return;
-        const themeId = swatch.dataset.themeId;
-        if (themeId) {
-          haptic(10);
-          applyTheme(themeId);
-        }
-      });
-    }
-  }
-
-  // Settings Modal Controls
   function openSettings() {
-    elements.scriptUrlInput.value = state.scriptUrl;
-    if (elements.hapticsToggle) {
-      elements.hapticsToggle.checked = state.hapticsEnabled;
-    }
-    if (elements.animationsToggle) {
-      elements.animationsToggle.checked = state.animationsEnabled;
-    }
-    if (elements.settingsVersion) {
-      elements.settingsVersion.textContent = APP_VERSION;
-    }
+    if (elements.scriptUrlInput) elements.scriptUrlInput.value = state.scriptUrl;
+    if (elements.hapticsToggle) elements.hapticsToggle.checked = state.hapticsEnabled;
+    if (elements.animationsToggle) elements.animationsToggle.checked = state.animationsEnabled;
     updateDefaultButtons();
     updateRoundUpSettingsUI();
     updateQueueUI();
     updateThemeUI();
-    elements.settingsModal.classList.add("open");
-    syncSystemBarColors();
+    setModalOpen(elements.settingsModal, true);
   }
 
   function closeSettings() {
-    elements.settingsModal.classList.remove("open");
-    syncSystemBarColors();
+    setModalOpen(elements.settingsModal, false);
   }
 
   function saveSettings() {
-    const url = elements.scriptUrlInput.value.trim();
+    const url = elements.scriptUrlInput ? elements.scriptUrlInput.value.trim() : "";
     state.scriptUrl = url;
-    localStorage.setItem("budget_script_url", url);
+    writeStorage(STORAGE_KEYS.scriptUrl, url);
     closeSettings();
     showToast("Settings saved!", "success");
     syncOptions(true);
   }
 
-  // Event Listeners
-  elements.btnDateToday.addEventListener("click", () => {
-    setDate(getFormattedDate(new Date()));
-  });
+  // =========================================================================
+  // App Force Update
+  // =========================================================================
 
-  elements.btnDateYesterday.addEventListener("click", () => {
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    setDate(getFormattedDate(yesterday));
-  });
-
-  elements.btnDateCustom.addEventListener("click", () => {
-    if (elements.datePicker.showPicker) {
-      elements.datePicker.showPicker();
-    } else {
-      elements.datePicker.click();
-    }
-  });
-
-  elements.datePicker.addEventListener("change", (e) => {
-    if (e.target.value) {
-      setDate(e.target.value);
-    }
-  });
-
-  elements.btnSubmit.addEventListener("click", submitTransaction);
-
-  elements.amountInput.addEventListener("input", handleAmountInput);
-  elements.amountInput.addEventListener("focus", () => {
-    if (currentCents > 0) {
-      requestAnimationFrame(() => {
-        elements.amountInput.setSelectionRange(
-          elements.amountInput.value.length,
-          elements.amountInput.value.length
-        );
-      });
-    }
-  });
-
-  elements.amountInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      elements.descInput.focus();
-    }
-  });
-
-  elements.descInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      elements.descInput.blur();
-      openPicker("category");
-    }
-  });
-
-  // Option Picker Listeners
-  if (elements.btnSelectCategory) {
-    elements.btnSelectCategory.addEventListener("click", () => openPicker("category"));
-  }
-  if (elements.btnSelectFrom) {
-    elements.btnSelectFrom.addEventListener("click", () => openPicker("from"));
-  }
-  if (elements.btnSelectTo) {
-    elements.btnSelectTo.addEventListener("click", () => openPicker("to"));
-  }
-
-  // Default Setting Picker Listeners
-  if (elements.btnDefaultCategory) {
-    elements.btnDefaultCategory.addEventListener("click", () => openPicker("category", true));
-  }
-  if (elements.btnDefaultFrom) {
-    elements.btnDefaultFrom.addEventListener("click", () => openPicker("from", true));
-  }
-  if (elements.btnDefaultTo) {
-    elements.btnDefaultTo.addEventListener("click", () => openPicker("to", true));
-  }
-
-  // Round Up Setting Picker & Toggle Listeners
-  if (elements.btnRoundUpFrom) {
-    elements.btnRoundUpFrom.addEventListener("click", () => {
-      openPicker("from", false, (val) => {
-        if (val && val !== "(None)") {
-          state.roundUp.from = val;
-          localStorage.setItem("budget_roundup_from", val);
-          updateRoundUpSettingsUI();
-          updateRoundUpUI();
-        }
-      }, state.roundUp.from, false, state.roundUp.to);
-    });
-  }
-  if (elements.btnRoundUpTo) {
-    elements.btnRoundUpTo.addEventListener("click", () => {
-      openPicker("to", false, (val) => {
-        if (val && val !== "(None)") {
-          state.roundUp.to = val;
-          localStorage.setItem("budget_roundup_to", val);
-          updateRoundUpSettingsUI();
-          updateRoundUpUI();
-        }
-      }, state.roundUp.to, false, state.roundUp.from);
-    });
-  }
-  if (elements.btnRoundUpToggle) {
-    elements.btnRoundUpToggle.addEventListener("click", () => {
-      haptic(12);
-      const currentlyActive = isRoundUpActive();
-      state.roundUp.userToggled = !currentlyActive;
-      updateRoundUpUI();
-    });
-  }
-  if (elements.pickerBackdrop) {
-    elements.pickerBackdrop.addEventListener("click", closePicker);
-  }
-  if (elements.pickerOverlay) {
-    elements.pickerOverlay.addEventListener("click", (e) => {
-      // Tap outside the text options closes the picker
-      if (!e.target.closest(".picker-option")) {
-        closePicker();
-      }
-    });
-  }
-
-  // Clean URL query parameters if loaded via cache-busting reload
-  if (window.location.search && window.location.search.includes("v=")) {
-    try {
-      window.history.replaceState({}, document.title, window.location.pathname);
-    } catch (e) {}
-  }
-
-  // Tap Logo to Force App Update & Refresh (Purges cache & hard-refreshes)
   async function forceAppUpdate() {
     haptic(15);
     if (!navigator.onLine) {
       showToast("Offline: running latest saved version.", "info");
       return;
     }
-    showToast("Purging cache & checking for updates...", "info");
-
+    showToast("Checking for updates...", "info");
     try {
-      // 1. Unregister active service workers so they immediately release control
-      if ("serviceWorker" in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        for (const reg of regs) {
-          await reg.unregister();
-        }
-      }
-
-      // 2. Purge Cache Storage to eliminate stale app-shell files
       if ("caches" in window) {
         const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+        await Promise.all(keys.map((key) => caches.delete(key)));
       }
-    } catch (e) {
-      console.warn("Could not unregister or purge caches:", e);
+      if ("serviceWorker" in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map((reg) => reg.unregister()));
+      }
+    } catch (err) {
+      console.warn("Force update cache purge warning:", err);
     }
 
-    // 3. Hard navigate to cache-busted URL so Fastly CDN and browser HTTP cache are bypassed
-    const targetUrl = window.location.origin + window.location.pathname + `?v=${Date.now()}`;
-    window.location.replace(targetUrl);
+    const baseUrl = window.location.pathname || "./";
+    window.location.replace(`${baseUrl}?v=${Date.now()}`);
   }
-
-  if (elements.brandLogo) {
-    elements.brandLogo.addEventListener("click", forceAppUpdate);
-  }
-
-  elements.btnOpenSettings.addEventListener("click", () => {
-    updateQueueUI();
-    openSettings();
-  });
-  elements.btnCloseSettings.addEventListener("click", closeSettings);
-  elements.btnSaveSettings.addEventListener("click", saveSettings);
-  // Unified Settings Toggle Switch Binder
-  function bindSettingsToggle(element, stateKey, storageKey) {
-    if (!element) return;
-    element.checked = Boolean(state[stateKey]);
-    element.addEventListener("change", (e) => {
-      state[stateKey] = e.target.checked;
-      localStorage.setItem(storageKey, state[stateKey] ? "true" : "false");
-    });
-  }
-  bindSettingsToggle(elements.hapticsToggle, "hapticsEnabled", "budget_haptics_enabled");
-  bindSettingsToggle(elements.animationsToggle, "animationsEnabled", "budget_animations_enabled");
-
-  // Universal Tactile Feedback for All Toggle Switches
-  document.addEventListener("change", (e) => {
-    if (e.target && e.target.matches && e.target.matches('.toggle-switch input[type="checkbox"]')) {
-      if (e.target.id === "hapticsToggle") {
-        if (e.target.checked) {
-          haptic(12);
-        } else if ("vibrate" in navigator && typeof navigator.vibrate === "function") {
-          try { navigator.vibrate(12); } catch (_) {}
-        }
-      } else {
-        haptic(12);
-      }
-    }
-  });
-  if (elements.settingsVersion) {
-    elements.settingsVersion.textContent = APP_VERSION;
-
-    let versionTapCount = 0;
-    let lastVersionTapTime = 0;
-
-    elements.settingsVersion.addEventListener("click", () => {
-      const now = Date.now();
-      if (now - lastVersionTapTime > 2000) {
-        versionTapCount = 0;
-      }
-      lastVersionTapTime = now;
-      versionTapCount++;
-
-      if (versionTapCount >= 5) {
-        versionTapCount = 0;
-        haptic([15, 40, 15]);
-        state.roundUp.unlocked = !state.roundUp.unlocked;
-        localStorage.setItem("budget_roundup_unlocked", state.roundUp.unlocked ? "true" : "false");
-        updateRoundUpSettingsUI();
-        updateRoundUpUI();
-        if (state.roundUp.unlocked) {
-          showToast("Round Up Savings unlocked.", "success");
-        } else {
-          showToast("Round Up Savings hidden.", "info");
-        }
-      } else {
-        haptic(10);
-      }
-    });
-  }
-  if (elements.btnSyncNow) {
-    elements.btnSyncNow.addEventListener("click", () => syncOptions(true));
-  }
-  if (elements.btnSyncQueueNow) {
-    elements.btnSyncQueueNow.addEventListener("click", () => processOfflineQueue(true));
-  }
-  if (elements.queueBadge) {
-    elements.queueBadge.addEventListener("click", () => processOfflineQueue(true));
-  }
-
-  initThemeEvents();
-  updateRoundUpSettingsUI();
-  updateRoundUpUI();
-
-  // Network and background sync triggers
-  window.addEventListener("online", () => {
-    updateStatus("online", state.sheetName ? `Connected: ${state.sheetName}` : "Online");
-    processOfflineQueue();
-  });
-  window.addEventListener("offline", () => {
-    const queue = getOfflineQueue();
-    updateStatus("", queue.length > 0 ? `Offline (${queue.length} pending)` : "Offline");
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && navigator.onLine) {
-      processOfflineQueue();
-    }
-  });
-  window.addEventListener("focus", () => {
-    if (navigator.onLine) {
-      processOfflineQueue();
-    }
-  });
-
-  if (elements.btnOpenRecent) {
-    elements.btnOpenRecent.addEventListener("click", openRecentModal);
-  }
-  if (elements.btnRefreshRecent) {
-    elements.btnRefreshRecent.addEventListener("click", () => {
-      fetchRecentTransactionsFromSheet(true);
-    });
-  }
-  if (elements.btnUndoRecent) {
-    elements.btnUndoRecent.addEventListener("click", () => {
-      const list = getRecentTransactions();
-      if (list && list.length > 0) {
-        undoTransaction(list[0]);
-      } else {
-        showToast("No transaction to undo.", "info");
-      }
-    });
-  }
-  if (elements.recentModal) {
-    elements.recentModal.addEventListener("click", (e) => {
-      if (e.target === elements.recentModal) {
-        closeRecentModal();
-      }
-    });
-  }
-
-  if (elements.btnOpenBalances) {
-    elements.btnOpenBalances.addEventListener("click", openBalancesModal);
-  }
-  if (elements.btnCloseBalances) {
-    elements.btnCloseBalances.addEventListener("click", closeBalancesModal);
-  }
-  if (elements.btnRefreshBalances) {
-    elements.btnRefreshBalances.addEventListener("click", () => {
-      fetchAccountBalances(true);
-    });
-  }
-  if (elements.balancesModal) {
-    elements.balancesModal.addEventListener("click", (e) => {
-      if (e.target === elements.balancesModal) {
-        closeBalancesModal();
-      }
-    });
-  }
-
-  elements.settingsModal.addEventListener("click", (e) => {
-    if (e.target === elements.settingsModal) {
-      closeSettings();
-    }
-  });
 
   // =========================================================================
-  // Quick Fill Options & 3D Rotating Wheel Controller
+  // Quick Fill Wheel Controller (Cached Options & 3D Cylinder Physics)
   // =========================================================================
 
-  const QUICK_FILL_KEY = "budget_quick_fill_options";
+  let quickFillCache = null;
 
   function getQuickFillOptions() {
-    try {
-      return JSON.parse(localStorage.getItem(QUICK_FILL_KEY) || "[]");
-    } catch (e) {
-      return [];
+    if (quickFillCache === null) {
+      quickFillCache = readJsonStorage(STORAGE_KEYS.quickFill, []);
     }
+    return quickFillCache;
   }
 
   function saveQuickFillOptions(opts) {
-    try {
-      localStorage.setItem(QUICK_FILL_KEY, JSON.stringify(opts));
-      updateWheelVisibility();
-    } catch (e) {
-      console.error("Failed to save quick fill options:", e);
-    }
+    quickFillCache = Array.isArray(opts) ? opts : [];
+    writeJsonStorage(STORAGE_KEYS.quickFill, quickFillCache);
+    updateWheelVisibility();
   }
 
   let activeQuickFill = null;
-  let currentWheelIndex = 0; // 0 = Blank slot, 1..N = options
+  let currentWheelIndex = 0;
   let currentVirtualIndex = 0;
   let isDraggingWheel = false;
-  let dragStartY = 0;
-  let dragStartVirtual = 0;
-  let lastHapticIndex = 0;
   let wheelAnimFrame = null;
 
   function updateWheelVisibility() {
-    const options = getQuickFillOptions();
     if (!elements.descSplitContainer) return;
-    if (options.length === 0) {
-      elements.descSplitContainer.classList.add("no-wheel");
-    } else {
-      elements.descSplitContainer.classList.remove("no-wheel");
-      renderWheelSlots(currentWheelIndex);
-    }
+    const hasOptions = getQuickFillOptions().length > 0;
+    elements.descSplitContainer.classList.toggle("no-wheel", !hasOptions);
+    if (hasOptions) renderWheelSlots(currentWheelIndex);
   }
 
   function renderWheelSlots(virtualIndex = currentVirtualIndex) {
+    const cylinder = elements.wheelCylinder;
+    if (!cylinder) return;
     const options = getQuickFillOptions();
-    if (!elements.wheelCylinder) return;
-
-    elements.wheelCylinder.innerHTML = "";
+    cylinder.innerHTML = "";
     if (options.length === 0) return;
 
-    // Slot 0 is blank, Slots 1..N are options
     const totalSlots = options.length + 1;
+    const fragment = document.createDocumentFragment();
 
     for (let i = 0; i < totalSlots; i++) {
       const diff = i - virtualIndex;
-      if (Math.abs(diff) > 2.8) continue; // Out of view
+      if (Math.abs(diff) > 2.8) continue;
 
       const slot = document.createElement("div");
       slot.className = "wheel-slot";
+      slot.textContent = i === 0 ? "" : options[i - 1].title;
 
-      const opt = i === 0 ? null : options[i - 1];
-      const title = opt ? opt.title : "";
-      slot.textContent = title;
-
-      // 3D rotation and cylinder translation with tight slot spacing for 72px container
-      const angle = diff * -20; // degrees rotation on X axis
-      const translateY = diff * 18; // px vertical offset
+      const angle = diff * -20;
+      const translateY = diff * 18;
       const translateZ = Math.max(0, 24 - Math.abs(diff) * 10);
       const scale = Math.max(0.76, 1 - Math.abs(diff) * 0.10);
       const opacity = Math.max(0, 1 - Math.abs(diff) * 0.40);
@@ -2041,42 +1537,12 @@
       if (Math.abs(diff) < 0.35) {
         slot.classList.add("center");
         if (i > 0) slot.classList.add("active-option");
-      } else if (diff < 0) {
-        slot.classList.add("above");
       } else {
-        slot.classList.add("below");
+        slot.classList.add(diff < 0 ? "above" : "below");
       }
-
-      elements.wheelCylinder.appendChild(slot);
+      fragment.appendChild(slot);
     }
-  }
-
-  function snapWheelToIndex(targetIndex, duration = 200) {
-    if (wheelAnimFrame) cancelAnimationFrame(wheelAnimFrame);
-
-    const startVal = currentVirtualIndex;
-    const endVal = targetIndex;
-    const startTime = performance.now();
-
-    function animate(now) {
-      const elapsed = now - startTime;
-      const progress = Math.min(1, elapsed / duration);
-      // Ease out cubic
-      const ease = 1 - Math.pow(1 - progress, 3);
-      currentVirtualIndex = startVal + (endVal - startVal) * ease;
-      renderWheelSlots(currentVirtualIndex);
-
-      if (progress < 1) {
-        wheelAnimFrame = requestAnimationFrame(animate);
-      } else {
-        currentVirtualIndex = endVal;
-        currentWheelIndex = endVal;
-        renderWheelSlots(currentWheelIndex);
-        onWheelSnapped(endVal);
-      }
-    }
-
-    wheelAnimFrame = requestAnimationFrame(animate);
+    cylinder.appendChild(fragment);
   }
 
   function onWheelSnapped(index) {
@@ -2085,40 +1551,59 @@
       const selected = options[index - 1];
       activeQuickFill = selected;
 
-      // Autofill Dollar Amount (if preset defines an optional amount)
       if (selected.amount && typeof selected.amount === "number" && selected.amount > 0) {
         currentCents = Math.round(selected.amount * 100);
-        elements.amountInput.value = formatCentsWithCommas(currentCents);
+        if (elements.amountInput) elements.amountInput.value = formatCentsWithCommas(currentCents);
       }
 
-      // Autofill Category, From, To
       if (selected.category) state.selectedCategory = selected.category;
       if (selected.from) state.selectedFrom = selected.from;
       if (selected.to) state.selectedTo = selected.to;
       state.roundUp.userToggled = null;
       updateAllButtons();
 
-      // Expand wheel to 100% width
-      elements.descSplitContainer.classList.remove("wheel-scrolling");
-      elements.descSplitContainer.classList.add("wheel-expanded");
+      elements.descSplitContainer?.classList.remove("wheel-scrolling");
+      elements.descSplitContainer?.classList.add("wheel-expanded");
       haptic(15);
     } else {
-      // Reverted to blank slot
       activeQuickFill = null;
-      elements.descSplitContainer.classList.remove("wheel-expanded");
-      elements.descSplitContainer.classList.remove("wheel-scrolling");
+      elements.descSplitContainer?.classList.remove("wheel-expanded", "wheel-scrolling");
     }
   }
 
+  function snapWheelToIndex(targetIndex, duration = 200) {
+    if (wheelAnimFrame) cancelAnimationFrame(wheelAnimFrame);
+    const startVal = currentVirtualIndex;
+    const startTime = performance.now();
+
+    function animate(now) {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const ease = 1 - Math.pow(1 - progress, 3);
+      currentVirtualIndex = startVal + (targetIndex - startVal) * ease;
+      renderWheelSlots(currentVirtualIndex);
+
+      if (progress < 1) {
+        wheelAnimFrame = requestAnimationFrame(animate);
+      } else {
+        wheelAnimFrame = null;
+        currentVirtualIndex = targetIndex;
+        currentWheelIndex = targetIndex;
+        renderWheelSlots(currentWheelIndex);
+        onWheelSnapped(targetIndex);
+      }
+    }
+    wheelAnimFrame = requestAnimationFrame(animate);
+  }
+
   function resetWheelToBlank() {
+    if (wheelAnimFrame) {
+      cancelAnimationFrame(wheelAnimFrame);
+      wheelAnimFrame = null;
+    }
     currentWheelIndex = 0;
     currentVirtualIndex = 0;
     activeQuickFill = null;
-    if (elements.descSplitContainer) {
-      elements.descSplitContainer.classList.remove("wheel-expanded");
-      elements.descSplitContainer.classList.remove("wheel-scrolling");
-      elements.descSplitContainer.classList.remove("desc-expanded");
-    }
+    elements.descSplitContainer?.classList.remove("wheel-expanded", "wheel-scrolling", "desc-expanded");
     renderWheelSlots(0);
   }
 
@@ -2127,50 +1612,33 @@
     if (!wrapper) return;
 
     let startY = 0;
+    let dragStartVirtual = 0;
+    let lastHapticIndex = 0;
     let recentMoves = [];
+    let hasExceededThreshold = false;
 
-    // Explicit non-passive touchmove listener to completely prevent mobile pull-to-refresh
     wrapper.addEventListener("touchmove", (e) => {
-      if (isDraggingWheel) {
-        e.preventDefault();
-      }
+      if (isDraggingWheel) e.preventDefault();
     }, { passive: false });
 
-    // Stop touchstart propagation so page-level gesture detectors don't latch pull-down
     wrapper.addEventListener("touchstart", (e) => {
-      if (e.target.closest("#btnWheelReset")) return;
-      const options = getQuickFillOptions();
-      if (options.length === 0) return;
+      if (e.target.closest("#btnWheelReset") || getQuickFillOptions().length === 0) return;
       e.stopPropagation();
-
-      // Dismiss keyboard immediately when touching the wheel
-      if (document.activeElement && typeof document.activeElement.blur === "function") {
-        document.activeElement.blur();
-      }
+      blurActiveElement();
     }, { passive: true });
 
     wrapper.addEventListener("pointerdown", (e) => {
-      // If clicking reset button, ignore wheel drag
-      if (e.target.closest("#btnWheelReset")) return;
-
-      const options = getQuickFillOptions();
-      if (options.length === 0) return;
-
-      // Dismiss keyboard when starting to interact with the wheel
-      if (document.activeElement && typeof document.activeElement.blur === "function") {
-        document.activeElement.blur();
-      }
+      if (e.target.closest("#btnWheelReset") || getQuickFillOptions().length === 0) return;
+      blurActiveElement();
 
       isDraggingWheel = true;
+      hasExceededThreshold = false;
       startY = e.clientY;
       dragStartVirtual = currentVirtualIndex;
       lastHapticIndex = Math.round(currentVirtualIndex);
       recentMoves = [{ y: e.clientY, time: performance.now() }];
 
-      try {
-        wrapper.setPointerCapture(e.pointerId);
-      } catch (err) {}
-
+      try { wrapper.setPointerCapture(e.pointerId); } catch (_) {}
       if (wheelAnimFrame) cancelAnimationFrame(wheelAnimFrame);
       e.preventDefault();
     });
@@ -2180,34 +1648,23 @@
 
       const now = performance.now();
       recentMoves.push({ y: e.clientY, time: now });
-      while (recentMoves.length > 1 && now - recentMoves[0].time > 90) {
-        recentMoves.shift();
-      }
+      while (recentMoves.length > 1 && now - recentMoves[0].time > 90) recentMoves.shift();
 
-      const options = getQuickFillOptions();
+      const maxIdx = getQuickFillOptions().length;
       const deltaY = e.clientY - startY;
 
-      if (Math.abs(deltaY) > 4) {
-        elements.descSplitContainer.classList.add("wheel-scrolling");
-        if (document.activeElement && typeof document.activeElement.blur === "function") {
-          document.activeElement.blur();
-        }
+      if (!hasExceededThreshold && Math.abs(deltaY) > 4) {
+        hasExceededThreshold = true;
+        elements.descSplitContainer?.classList.add("wheel-scrolling");
+        blurActiveElement();
       }
 
-      // Ergonomic 64px drag distance per slot (tactile, deliberate control)
-      const virtualDelta = -deltaY / 64;
-      let newVirtual = dragStartVirtual + virtualDelta;
+      let newVirtual = dragStartVirtual + (-deltaY / 64);
+      if (newVirtual < 0) newVirtual *= 0.22;
+      else if (newVirtual > maxIdx) newVirtual = maxIdx + (newVirtual - maxIdx) * 0.22;
 
-      // Rubber banding at ends
-      if (newVirtual < 0) {
-        newVirtual = newVirtual * 0.22;
-      } else if (newVirtual > options.length) {
-        newVirtual = options.length + (newVirtual - options.length) * 0.22;
-      }
-
-      // Mechanical ratchet haptic tick when crossing an option boundary
       const candidateIndex = Math.round(newVirtual);
-      if (candidateIndex !== lastHapticIndex && candidateIndex >= 0 && candidateIndex <= options.length) {
+      if (candidateIndex !== lastHapticIndex && candidateIndex >= 0 && candidateIndex <= maxIdx) {
         haptic(10);
         lastHapticIndex = candidateIndex;
       }
@@ -2217,106 +1674,45 @@
       e.preventDefault();
     });
 
-    const endDrag = (e) => {
+    wrapper.addEventListener("pointerup", () => {
       if (!isDraggingWheel) return;
       isDraggingWheel = false;
 
-      const options = getQuickFillOptions();
+      const maxIdx = getQuickFillOptions().length;
       const now = performance.now();
-
-      // Check trailing velocity from last 80ms
-      const validMoves = recentMoves.filter(m => now - m.time <= 80);
+      const validMoves = recentMoves.filter((m) => now - m.time <= 80);
       let velocityY = 0;
+
       if (validMoves.length >= 2) {
-        const oldest = validMoves[0];
-        const latest = validMoves[validMoves.length - 1];
-        const dt = latest.time - oldest.time;
-        if (dt > 15) {
-          velocityY = (latest.y - oldest.y) / dt; // px / ms
-        }
+        const dt = validMoves[validMoves.length - 1].time - validMoves[0].time;
+        if (dt > 15) velocityY = (validMoves[validMoves.length - 1].y - validMoves[0].y) / dt;
       }
 
-      // Moving finger UP (velocityY < 0) scrolls to higher index (+1 or +2)
-      // Moving finger DOWN (velocityY > 0) scrolls to lower index (-1 or -2)
       let slotImpulse = 0;
       if (Math.abs(velocityY) > 0.45) {
-        const dir = velocityY < 0 ? 1 : -1;
-        const mag = Math.abs(velocityY) > 1.2 ? 2 : 1;
-        slotImpulse = dir * mag;
+        slotImpulse = (velocityY < 0 ? 1 : -1) * (Math.abs(velocityY) > 1.2 ? 2 : 1);
       }
-
-      let target = Math.round(currentVirtualIndex + slotImpulse);
-      target = Math.max(0, Math.min(options.length, target));
-
+      const target = Math.max(0, Math.min(maxIdx, Math.round(currentVirtualIndex + slotImpulse)));
       snapWheelToIndex(target, 240);
-    };
-
-    wrapper.addEventListener("pointerup", endDrag);
-    wrapper.addEventListener("pointercancel", (e) => {
-      if (!isDraggingWheel) return;
-      isDraggingWheel = false;
-      const options = getQuickFillOptions();
-      // On cancel, cleanly snap to nearest slot with zero momentum fling
-      const target = Math.max(0, Math.min(options.length, Math.round(currentVirtualIndex)));
-      snapWheelToIndex(target, 200);
     });
 
-    // Mouse wheel scrolling for desktop testing
+    wrapper.addEventListener("pointercancel", () => {
+      if (!isDraggingWheel) return;
+      isDraggingWheel = false;
+      const maxIdx = getQuickFillOptions().length;
+      snapWheelToIndex(Math.max(0, Math.min(maxIdx, Math.round(currentVirtualIndex))), 200);
+    });
+
     wrapper.addEventListener("wheel", (e) => {
       e.preventDefault();
-      const options = getQuickFillOptions();
-      if (options.length === 0) return;
-
-      const dir = e.deltaY > 0 ? 1 : -1;
-      let target = currentWheelIndex + dir;
-      target = Math.max(0, Math.min(options.length, target));
+      const maxIdx = getQuickFillOptions().length;
+      if (maxIdx === 0) return;
+      const target = Math.max(0, Math.min(maxIdx, currentWheelIndex + (e.deltaY > 0 ? 1 : -1)));
       if (target !== currentWheelIndex) {
         haptic(10);
         snapWheelToIndex(target, 180);
       }
     }, { passive: false });
-  }
-
-  // Right-side X Reset Button on expanded wheel
-  if (elements.btnWheelReset) {
-    elements.btnWheelReset.addEventListener("click", (e) => {
-      e.stopPropagation();
-      haptic(15);
-      elements.btnWheelReset.blur();
-      resetWheelToBlank();
-
-      // Reset Dollar Amount to 0 (cleared)
-      currentCents = 0;
-      if (elements.amountInput) {
-        elements.amountInput.value = "";
-      }
-
-      // Reset Category, From, To to default values
-      state.selectedCategory = state.defaults.category || "";
-      state.selectedFrom = state.defaults.from || "";
-      state.selectedTo = state.defaults.to || "";
-      state.roundUp.userToggled = null;
-      updateAllButtons();
-
-      // Clear description
-      if (elements.descInput) {
-        elements.descInput.value = "";
-      }
-    });
-  }
-
-  // Dual-edge bezier typing expansion on description input
-  if (elements.descInput) {
-    elements.descInput.addEventListener("input", () => {
-      if (elements.descInput.value.length > 0) {
-        if (currentWheelIndex !== 0) {
-          resetWheelToBlank();
-        }
-        elements.descSplitContainer.classList.add("desc-expanded");
-      } else {
-        elements.descSplitContainer.classList.remove("desc-expanded");
-      }
-    });
   }
 
   // =========================================================================
@@ -2325,229 +1721,145 @@
 
   function openQuickFillSettings() {
     renderQuickFillSettingsList();
-    elements.quickFillSettingsModal.classList.add("open");
-    syncSystemBarColors();
+    setModalOpen(elements.quickFillSettingsModal, true);
   }
 
   function closeQuickFillSettings() {
-    elements.quickFillSettingsModal.classList.remove("open");
-    syncSystemBarColors();
+    setModalOpen(elements.quickFillSettingsModal, false);
   }
 
   function renderQuickFillSettingsList() {
     const list = elements.qfSortableList;
     if (!list) return;
-
     list.innerHTML = "";
     const options = getQuickFillOptions();
 
-    if (options.length === 0) {
-      if (elements.qfEmptyHint) elements.qfEmptyHint.style.display = "block";
-      return;
-    }
+    if (elements.qfEmptyHint) elements.qfEmptyHint.style.display = options.length === 0 ? "block" : "none";
+    if (options.length === 0) return;
 
-    if (elements.qfEmptyHint) elements.qfEmptyHint.style.display = "none";
-
+    const fragment = document.createDocumentFragment();
     options.forEach((opt, index) => {
       const itemEl = document.createElement("div");
       itemEl.className = "qf-item";
       itemEl.dataset.id = opt.id;
       itemEl.dataset.index = index;
 
-      // Drag handle
       const handle = document.createElement("div");
       handle.className = "qf-drag-handle";
-      handle.innerHTML = "&#9776;"; // ☰ hamburger drag handle
+      handle.innerHTML = "&#9776;";
       handle.title = "Drag to reorder";
 
-      // Info text
       const info = document.createElement("div");
       info.className = "qf-item-info";
+
       const title = document.createElement("div");
       title.className = "qf-item-title";
       title.textContent = opt.title;
 
       const badges = document.createElement("div");
       badges.className = "qf-item-badges";
-      const amtBadge = opt.amount && opt.amount > 0 ? `$${opt.amount.toFixed(2)} • ` : "";
-      const catText = opt.category || "No Category";
-      const fromText = opt.from || "Any";
-      const toText = opt.to || "Any";
-      badges.textContent = `${amtBadge}${catText} • ${fromText} → ${toText}`;
+      const amtBadge = opt.amount && opt.amount > 0 ? `${formatCurrency(opt.amount)} • ` : "";
+      badges.textContent = `${amtBadge}${opt.category || "No Category"} • ${opt.from || "Any"} → ${opt.to || "Any"}`;
+      info.append(title, badges);
 
-      info.appendChild(title);
-      info.appendChild(badges);
-
-      // Actions
       const actions = document.createElement("div");
       actions.className = "qf-item-actions";
 
       const editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "qf-action-btn";
-      editBtn.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-        </svg>
-      `;
       editBtn.title = "Edit option";
-      editBtn.addEventListener("click", () => {
-        openQuickFillEditor(opt);
-      });
+      editBtn.setAttribute("aria-label", "Edit option");
+      editBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>`;
+      editBtn.addEventListener("click", () => openQuickFillEditor(opt));
 
       const deleteBtn = document.createElement("button");
       deleteBtn.type = "button";
       deleteBtn.className = "qf-action-btn delete";
-      deleteBtn.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      `;
       deleteBtn.title = "Delete option";
+      deleteBtn.setAttribute("aria-label", "Delete option");
+      deleteBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
       deleteBtn.addEventListener("click", () => {
         haptic(15);
-        const filtered = getQuickFillOptions().filter((o) => o.id !== opt.id);
-        saveQuickFillOptions(filtered);
+        saveQuickFillOptions(getQuickFillOptions().filter((o) => o.id !== opt.id));
         renderQuickFillSettingsList();
         showToast(`Option "${opt.title}" removed.`, "info");
       });
 
-      actions.appendChild(editBtn);
-      actions.appendChild(deleteBtn);
-
-      itemEl.appendChild(handle);
-      itemEl.appendChild(info);
-      itemEl.appendChild(actions);
-
-      list.appendChild(itemEl);
+      actions.append(editBtn, deleteBtn);
+      itemEl.append(handle, info, actions);
+      fragment.appendChild(itemEl);
     });
 
+    list.appendChild(fragment);
     initSortableDrag(list);
   }
 
-  // Fluid GPU-Transform Drag-to-Reorder Engine for Quick Fill Options
   function initSortableDrag(container) {
     const handles = container.querySelectorAll(".qf-drag-handle");
-    if (!handles.length) return;
-
     handles.forEach((handle) => {
-      // Prevent browser default touch behavior on the handle
-      handle.addEventListener("touchstart", (e) => {
-        e.preventDefault();
-      }, { passive: false });
-
+      handle.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
       handle.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();
 
         const itemEl = handle.closest(".qf-item");
         if (!itemEl) return;
-
         const allItems = [...container.querySelectorAll(".qf-item")];
         const startIndex = allItems.indexOf(itemEl);
         if (startIndex === -1 || allItems.length < 2) return;
 
         haptic(15);
-
-        // Precompute initial geometry of all items
-        const itemHeights = allItems.map((el) => el.offsetHeight);
-        const gap = 10; // CSS gap between items in px
-        const itemStep = itemHeights[startIndex] + gap;
-
-        // Calculate initial vertical midpoints of all items relative to viewport
         const initialRects = allItems.map((el) => el.getBoundingClientRect());
+        const itemStep = initialRects[startIndex].height + 10;
         const startClientY = e.clientY;
         let currentTargetIndex = startIndex;
 
-        // Visual setup for dragged item
         itemEl.classList.add("dragging");
-        itemEl.style.zIndex = "1000";
-        itemEl.style.position = "relative";
-        itemEl.style.transition = "box-shadow 0.2s ease, opacity 0.2s ease";
-
-        // Setup transitions on all OTHER items so they glide smoothly
+        Object.assign(itemEl.style, { zIndex: "1000", position: "relative", transition: "box-shadow 0.2s ease, opacity 0.2s ease" });
         allItems.forEach((el, idx) => {
-          if (idx !== startIndex) {
-            el.style.transition = "transform 0.2s cubic-bezier(0.2, 0, 0, 1)";
-          }
+          if (idx !== startIndex) el.style.transition = "transform 0.2s cubic-bezier(0.2, 0, 0, 1)";
         });
 
-        // Set pointer capture on handle
-        try {
-          handle.setPointerCapture(e.pointerId);
-        } catch (err) {}
+        try { handle.setPointerCapture(e.pointerId); } catch (_) {}
 
         const onPointerMove = (moveEvt) => {
           moveEvt.preventDefault();
           const deltaY = moveEvt.clientY - startClientY;
-
-          // Dragged item follows the finger directly with GPU transform
           itemEl.style.transform = `translateY(${deltaY}px) scale(1.02)`;
 
-          // Current midpoint of the dragged item
           const draggedMidY = initialRects[startIndex].top + initialRects[startIndex].height / 2 + deltaY;
-
-          // Determine target index by comparing against initial midpoints
           let newTarget = startIndex;
           for (let i = 0; i < allItems.length; i++) {
             if (i === startIndex) continue;
             const mid = initialRects[i].top + initialRects[i].height / 2;
-            if (i < startIndex && draggedMidY < mid) {
-              newTarget = Math.min(newTarget, i);
-            } else if (i > startIndex && draggedMidY > mid) {
-              newTarget = Math.max(newTarget, i);
-            }
+            if (i < startIndex && draggedMidY < mid) newTarget = Math.min(newTarget, i);
+            else if (i > startIndex && draggedMidY > mid) newTarget = Math.max(newTarget, i);
           }
 
           if (newTarget !== currentTargetIndex) {
             haptic(10);
             currentTargetIndex = newTarget;
-
-            // Shift other items to visually make room for dragged item
             allItems.forEach((el, i) => {
               if (i === startIndex) return;
-              if (startIndex < currentTargetIndex) {
-                // Dragging downwards: items between startIndex and currentTargetIndex shift UP
-                if (i > startIndex && i <= currentTargetIndex) {
-                  el.style.transform = `translateY(-${itemStep}px)`;
-                } else {
-                  el.style.transform = "translateY(0px)";
-                }
-              } else {
-                // Dragging upwards: items between currentTargetIndex and startIndex shift DOWN
-                if (i >= currentTargetIndex && i < startIndex) {
-                  el.style.transform = `translateY(${itemStep}px)`;
-                } else {
-                  el.style.transform = "translateY(0px)";
-                }
-              }
+              const shiftDown = startIndex > currentTargetIndex && i >= currentTargetIndex && i < startIndex;
+              const shiftUp = startIndex < currentTargetIndex && i > startIndex && i <= currentTargetIndex;
+              el.style.transform = shiftUp ? `translateY(-${itemStep}px)` : shiftDown ? `translateY(${itemStep}px)` : "translateY(0px)";
             });
           }
         };
 
         const onPointerEnd = (endEvt) => {
-          try {
-            handle.releasePointerCapture(endEvt.pointerId);
-          } catch (err) {}
-
+          try { handle.releasePointerCapture(endEvt.pointerId); } catch (_) {}
           window.removeEventListener("pointermove", onPointerMove);
           window.removeEventListener("pointerup", onPointerEnd);
           window.removeEventListener("pointercancel", onPointerEnd);
 
-          // Clean up all inline styles
-          allItems.forEach((el) => {
-            el.style.transform = "";
-            el.style.transition = "";
-            el.style.zIndex = "";
-            el.style.position = "";
-          });
+          allItems.forEach((el) => Object.assign(el.style, { transform: "", transition: "", zIndex: "", position: "" }));
           itemEl.classList.remove("dragging");
 
-          // Commit reordered array to state and localStorage if changed
           if (currentTargetIndex !== startIndex) {
-            const options = getQuickFillOptions();
+            const options = [...getQuickFillOptions()];
             const [moved] = options.splice(startIndex, 1);
             options.splice(currentTargetIndex, 0, moved);
             saveQuickFillOptions(options);
@@ -2564,111 +1876,61 @@
   }
 
   // =========================================================================
-  // Unified Editor Dialog (Add / Edit Quick Fill Option & Edit Recent Transaction)
-  // Reuses the exact same modal sheet, inputs, and picker components.
+  // Unified Editor Dialog (Presets & Transactions)
   // =========================================================================
 
-  let editorMode = "preset"; // "preset" | "transaction"
+  let editorMode = "preset";
   let editorTxOriginal = null;
   let editorTxDate = "";
-
-  let qfEditorState = {
-    id: null,
-    title: "",
-    amount: null,
-    category: "",
-    from: "",
-    to: ""
-  };
   let qfEditorCents = 0;
+  let qfEditorState = { id: null, title: "", amount: null, category: "", from: "", to: "" };
 
-  function handleQfAmountInput() {
-    qfEditorCents = parseAtmCents(elements.qfAmountInput.value);
-    elements.qfAmountInput.value = formatCentsWithCommas(qfEditorCents);
-    requestAnimationFrame(() => {
-      elements.qfAmountInput.setSelectionRange(
-        elements.qfAmountInput.value.length,
-        elements.qfAmountInput.value.length
-      );
-    });
+  function populateEditorModal({ mode, titleText, saveText, showDelete, categoryHeader, amtVal, txDate, skipChecked }) {
+    editorMode = mode;
+    if (elements.qfDateField) elements.qfDateField.style.display = mode === "transaction" ? "block" : "none";
+    if (elements.qfSkipRow) elements.qfSkipRow.style.display = mode === "transaction" ? "flex" : "none";
+    if (elements.qfCategoryHeaderLabel) elements.qfCategoryHeaderLabel.textContent = categoryHeader;
+    if (elements.qfEditorTitle) elements.qfEditorTitle.textContent = titleText;
+    if (elements.btnSaveQuickFillOption) elements.btnSaveQuickFillOption.textContent = saveText;
+    if (elements.btnDeleteQuickFillOption) elements.btnDeleteQuickFillOption.style.display = showDelete ? "block" : "none";
+
+    if (mode === "transaction") {
+      if (elements.qfDateText) elements.qfDateText.textContent = formatHumanDate(txDate);
+      if (elements.qfDatePicker) elements.qfDatePicker.value = txDate;
+      if (elements.qfSkipToggle) elements.qfSkipToggle.checked = Boolean(skipChecked);
+    }
+
+    if (elements.qfTitleInput) elements.qfTitleInput.value = qfEditorState.title;
+    qfEditorCents = amtVal > 0 ? Math.round(amtVal * 100) : 0;
+    if (elements.qfAmountInput) elements.qfAmountInput.value = qfEditorCents > 0 ? formatCentsWithCommas(qfEditorCents) : "";
+
+    if (elements.qfCatBtnText) elements.qfCatBtnText.textContent = qfEditorState.category || "(None)";
+    if (elements.qfFromBtnText) elements.qfFromBtnText.textContent = qfEditorState.from || "(None)";
+    if (elements.qfToBtnText) elements.qfToBtnText.textContent = qfEditorState.to || "(None)";
+
+    setModalOpen(elements.transactionEditorModal, true);
   }
 
   function openQuickFillEditor(opt = null) {
-    editorMode = "preset";
     editorTxOriginal = null;
     editorTxDate = "";
-
-    if (elements.qfDateField) elements.qfDateField.style.display = "none";
-    if (elements.qfSkipRow) elements.qfSkipRow.style.display = "none";
-    if (elements.qfCategoryHeaderLabel) elements.qfCategoryHeaderLabel.textContent = "Autofill Values";
-
-    if (opt) {
-      qfEditorState = { ...opt };
-      elements.qfEditorTitle.textContent = "Edit Quick Fill Option";
-      elements.btnDeleteQuickFillOption.style.display = "block";
-    } else {
-      qfEditorState = {
-        id: null,
-        title: "",
-        amount: null,
-        category: "",
-        from: "",
-        to: ""
-      };
-      elements.qfEditorTitle.textContent = "Add Quick Fill Option";
-      elements.btnDeleteQuickFillOption.style.display = "none";
-    }
-
-    elements.btnSaveQuickFillOption.textContent = "Save Option";
-    elements.qfTitleInput.value = qfEditorState.title;
-    if (qfEditorState.amount && qfEditorState.amount > 0) {
-      qfEditorCents = Math.round(qfEditorState.amount * 100);
-      elements.qfAmountInput.value = formatCentsWithCommas(qfEditorCents);
-    } else {
-      qfEditorCents = 0;
-      elements.qfAmountInput.value = "";
-    }
-    elements.qfCatBtnText.textContent = qfEditorState.category || "(None)";
-    elements.qfFromBtnText.textContent = qfEditorState.from || "(None)";
-    elements.qfToBtnText.textContent = qfEditorState.to || "(None)";
-
-    elements.transactionEditorModal.classList.add("open");
-    syncSystemBarColors();
+    qfEditorState = opt ? { ...opt } : { id: null, title: "", amount: null, category: "", from: "", to: "" };
+    populateEditorModal({
+      mode: "preset",
+      titleText: opt ? "Edit Quick Fill Option" : "Add Quick Fill Option",
+      saveText: "Save Option",
+      showDelete: Boolean(opt),
+      categoryHeader: "Autofill Values",
+      amtVal: qfEditorState.amount || 0
+    });
   }
 
   function openTransactionEditor(tx) {
     if (!tx) return;
-    editorMode = "transaction";
     editorTxOriginal = tx;
     editorTxDate = tx.date || getFormattedDate(new Date());
-
-    if (elements.qfDateField) elements.qfDateField.style.display = "block";
-    if (elements.qfDateText) elements.qfDateText.textContent = formatHumanDate(editorTxDate);
-    if (elements.qfDatePicker) elements.qfDatePicker.value = editorTxDate;
-    if (elements.qfCategoryHeaderLabel) elements.qfCategoryHeaderLabel.textContent = "Category & Accounts";
-    if (elements.qfSkipRow) {
-      elements.qfSkipRow.style.display = "flex";
-      if (elements.qfSkipToggle) {
-        elements.qfSkipToggle.checked = Boolean(tx.skip);
-      }
-    }
-
-    elements.qfEditorTitle.textContent = "Edit Transaction";
-    elements.btnSaveQuickFillOption.textContent = "Save Changes";
-    elements.btnDeleteQuickFillOption.style.display = "block";
-
     const desc = (tx.description && tx.description !== "Untitled") ? tx.description : "";
-    elements.qfTitleInput.value = desc;
-
     const rawAmt = parseFloat(tx.amount || 0);
-    if (rawAmt > 0) {
-      qfEditorCents = Math.round(rawAmt * 100);
-      elements.qfAmountInput.value = formatCentsWithCommas(qfEditorCents);
-    } else {
-      qfEditorCents = 0;
-      elements.qfAmountInput.value = "";
-    }
-
     qfEditorState = {
       id: tx.id || null,
       title: desc,
@@ -2677,104 +1939,95 @@
       from: tx.from || "",
       to: tx.to || ""
     };
-
-    elements.qfCatBtnText.textContent = qfEditorState.category || "(None)";
-    elements.qfFromBtnText.textContent = qfEditorState.from || "(None)";
-    elements.qfToBtnText.textContent = qfEditorState.to || "(None)";
-
-    elements.transactionEditorModal.classList.add("open");
-    syncSystemBarColors();
+    populateEditorModal({
+      mode: "transaction",
+      titleText: "Edit Transaction",
+      saveText: "Save Changes",
+      showDelete: true,
+      categoryHeader: "Category & Accounts",
+      amtVal: rawAmt,
+      txDate: editorTxDate,
+      skipChecked: tx.skip
+    });
     haptic(15);
   }
 
   function closeQuickFillEditor() {
-    elements.transactionEditorModal.classList.remove("open");
-    syncSystemBarColors();
+    setModalOpen(elements.transactionEditorModal, false);
   }
 
-  function saveEditedTransaction() {
-    const title = elements.qfTitleInput.value.trim();
+  async function saveEditedTransaction() {
+    const title = elements.qfTitleInput ? elements.qfTitleInput.value.trim() : "";
     if (!title) {
-      haptic([20, 30, 20]);
-      highlightError(elements.qfTitleInput);
-      elements.qfTitleInput.focus();
+      showValidationError(elements.qfTitleInput, elements.qfTitleInput);
       return;
     }
 
     const amount = qfEditorCents > 0 ? (qfEditorCents / 100) : 0;
     if (amount <= 0) {
-      haptic([20, 30, 20]);
-      highlightError(elements.qfAmountInput);
-      elements.qfAmountInput.focus();
+      showValidationError(elements.qfAmountInput, elements.qfAmountInput);
       return;
     }
 
     const orig = editorTxOriginal || {};
-    const updatedDate = editorTxDate || orig.date || getFormattedDate(new Date());
-    const isSkip = Boolean(elements.qfSkipToggle && elements.qfSkipToggle.checked);
     const updatedTx = {
       id: orig.id,
       sheetName: orig.sheetName || null,
       row: orig.row,
-      date: updatedDate,
+      date: editorTxDate || orig.date || getFormattedDate(new Date()),
       description: title,
-      amount: amount,
+      amount,
       category: qfEditorState.category || "",
       from: qfEditorState.from || "",
       to: qfEditorState.to || "",
-      skip: isSkip
+      skip: Boolean(elements.qfSkipToggle?.checked)
     };
 
-    // Check if anything actually changed
-    const dateChanged = (orig.date || "") !== updatedTx.date;
-    const descChanged = (orig.description || "").trim() !== updatedTx.description;
-    const amtChanged = Math.abs((parseFloat(orig.amount) || 0) - updatedTx.amount) >= 0.009;
-    const catChanged = (orig.category || "") !== updatedTx.category;
-    const fromChanged = (orig.from || "") !== updatedTx.from;
-    const toChanged = (orig.to || "") !== updatedTx.to;
-    const skipChanged = Boolean(orig.skip) !== isSkip;
+    const hasChanges =
+      (orig.date || "") !== updatedTx.date ||
+      (orig.description || "").trim() !== updatedTx.description ||
+      Math.abs((parseFloat(orig.amount) || 0) - updatedTx.amount) >= 0.009 ||
+      (orig.category || "") !== updatedTx.category ||
+      (orig.from || "") !== updatedTx.from ||
+      (orig.to || "") !== updatedTx.to ||
+      Boolean(orig.skip) !== updatedTx.skip;
 
-    if (!dateChanged && !descChanged && !amtChanged && !catChanged && !fromChanged && !toChanged && !skipChanged) {
+    if (!hasChanges) {
       closeQuickFillEditor();
       return;
     }
 
-    // 1. Optimistically update local recent transactions list
+    localMutationEpoch++;
+
+    // Optimistically update recent & all transactions caches
     const recentList = getRecentTransactions();
-    const idx = recentList.findIndex(
-      (t) => (t.id && orig.id && t.id === orig.id) ||
-             (t.description === orig.description && Math.abs(t.amount - orig.amount) < 0.01 && t.date === orig.date)
-    );
-    if (idx !== -1) {
-      recentList[idx] = { ...recentList[idx], ...updatedTx };
+    const rIdx = recentList.findIndex((t) => isSameTransaction(t, orig));
+    if (rIdx !== -1) {
+      recentList[rIdx] = { ...recentList[rIdx], ...updatedTx };
       saveRecentTransactions(recentList);
       renderRecentList();
     }
 
-    // 1b. Optimistically update all transactions list
     const allList = loadAllTransactionsFromStorage();
-    const aIdx = allList.findIndex(
-      (t) => (t.id && orig.id && t.id === orig.id) ||
-             (orig.sheetName && orig.row && t.sheetName === orig.sheetName && t.row === orig.row) ||
-             (t.description === orig.description && Math.abs(t.amount - orig.amount) < 0.01 && t.date === orig.date)
-    );
+    const aIdx = allList.findIndex((t) => isSameTransaction(t, orig));
     if (aIdx !== -1) {
       allList[aIdx] = { ...allList[aIdx], ...updatedTx };
       saveAllTransactionsToStorage(allList);
       applyAllTxFiltersAndRender(false);
     }
 
-    // 2. If it was pending in the offline queue, update it in place
+    // Update offline queue in place or dispatch edit to Google Sheet
     const queue = getOfflineQueue();
-    const qIdx = queue.findIndex(
-      (q) => (q.id && orig.id && q.id === orig.id) ||
-             (q.description === orig.description && Math.abs(q.amount - orig.amount) < 0.01 && q.date === orig.date)
-    );
-    const wasInOfflineQueue = qIdx !== -1;
+    const qIdx = queue.findIndex((q) => isSameTransaction(q, orig));
+    const editPayload = { sheetName: orig.sheetName || null, row: orig.row, original: orig, updated: updatedTx };
 
-    if (wasInOfflineQueue) {
-      queue[qIdx] = {
-        ...queue[qIdx],
+    editorTxOriginal = { ...orig, ...updatedTx };
+    closeQuickFillEditor();
+    haptic(15);
+    showToast("Transaction updated!", "success");
+
+    if (qIdx !== -1) {
+      Object.assign(queue[qIdx], {
         date: updatedTx.date,
         description: updatedTx.description,
         amount: updatedTx.amount,
@@ -2782,59 +2035,20 @@
         from: updatedTx.from,
         to: updatedTx.to,
         skip: updatedTx.skip
-      };
+      });
       saveOfflineQueue(queue);
       updateQueueUI();
-    } else {
-      // 3. Dispatch edit to Google Sheet (or queue offline if disconnected)
-      if (navigator.onLine && state.scriptUrl) {
-        try {
-          fetch(state.scriptUrl, {
-            method: "POST",
-            mode: "no-cors",
-            headers: {
-              "Content-Type": "text/plain;charset=utf-8"
-            },
-            body: JSON.stringify({
-              action: "edit",
-              sheetName: orig.sheetName || null,
-              row: orig.row,
-              original: orig,
-              updated: updatedTx
-            })
-          });
-          setTimeout(() => {
-            fetchRecentTransactionsFromSheet();
-            if (elements.allTransactionsModal && elements.allTransactionsModal.classList.contains("open")) {
-              fetchAllTransactionsFromSheet(false);
-            }
-            if (elements.balancesModal && elements.balancesModal.classList.contains("open")) {
-              fetchAccountBalances(false);
-            }
-          }, 1500);
-        } catch (e) {
-          console.warn("Could not dispatch edit to sheet, queueing offline:", e);
-          enqueueEdit({
-            sheetName: orig.sheetName || null,
-            row: orig.row,
-            original: orig,
-            updated: updatedTx
-          });
-        }
-      } else {
-        enqueueEdit({
-          sheetName: orig.sheetName || null,
-          row: orig.row,
-          original: orig,
-          updated: updatedTx
-        });
+    } else if (navigator.onLine && state.scriptUrl) {
+      try {
+        await postToScript({ action: "edit", ...editPayload });
+        schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
+      } catch (e) {
+        console.warn("Could not dispatch edit to sheet, queueing offline:", e);
+        enqueueItem("edit", editPayload);
       }
+    } else {
+      enqueueItem("edit", editPayload);
     }
-
-    editorTxOriginal = { ...orig, ...updatedTx };
-    closeQuickFillEditor();
-    haptic(15);
-    showToast("Transaction updated!", "success");
   }
 
   function saveQuickFillOption() {
@@ -2843,41 +2057,21 @@
       return;
     }
 
-    const title = elements.qfTitleInput.value.trim();
+    const title = elements.qfTitleInput ? elements.qfTitleInput.value.trim() : "";
     if (!title) {
-      haptic([20, 30, 20]);
-      highlightError(elements.qfTitleInput);
-      elements.qfTitleInput.focus();
+      showValidationError(elements.qfTitleInput, elements.qfTitleInput);
       return;
     }
 
-    // Parse optional dollar amount (from ATM-style decimal-first entry)
     const amount = qfEditorCents > 0 ? (qfEditorCents / 100) : null;
+    const options = [...getQuickFillOptions()];
+    const fields = { title, amount, category: qfEditorState.category, from: qfEditorState.from, to: qfEditorState.to };
 
-    const options = getQuickFillOptions();
     if (qfEditorState.id) {
-      // Update existing
       const idx = options.findIndex((o) => o.id === qfEditorState.id);
-      if (idx !== -1) {
-        options[idx] = {
-          ...options[idx],
-          title,
-          amount,
-          category: qfEditorState.category,
-          from: qfEditorState.from,
-          to: qfEditorState.to
-        };
-      }
+      if (idx !== -1) options[idx] = { ...options[idx], ...fields };
     } else {
-      // Add new
-      options.push({
-        id: "qf_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5),
-        title,
-        amount,
-        category: qfEditorState.category,
-        from: qfEditorState.from,
-        to: qfEditorState.to
-      });
+      options.push({ id: generateId("qf"), ...fields });
     }
 
     saveQuickFillOptions(options);
@@ -2887,144 +2081,46 @@
     showToast(`Option "${title}" saved to wheel!`, "success");
   }
 
-  // Unified Dialog Date Picker Wiring
-  if (elements.btnQfDate) {
-    elements.btnQfDate.addEventListener("click", () => {
-      if (elements.qfDatePicker) {
-        if (elements.qfDatePicker.showPicker) {
-          elements.qfDatePicker.showPicker();
-        } else {
-          elements.qfDatePicker.click();
-        }
-      }
-    });
-  }
+  // =========================================================================
+  // Preset Export / Import & Conflict Resolution
+  // =========================================================================
 
-  if (elements.qfDatePicker) {
-    elements.qfDatePicker.addEventListener("change", (e) => {
-      if (e.target.value) {
-        editorTxDate = e.target.value;
-        if (elements.qfDateText) {
-          elements.qfDateText.textContent = formatHumanDate(editorTxDate);
-        }
-      }
-    });
-  }
-
-  // Quick Fill Option Dialog Button Wiring
-  if (elements.btnQfCategory) {
-    elements.btnQfCategory.addEventListener("click", () => {
-      openPicker("category", false, (val) => {
-        qfEditorState.category = val === "(None)" ? "" : val;
-        elements.qfCatBtnText.textContent = qfEditorState.category || "(None)";
-      }, qfEditorState.category);
-    });
-  }
-
-  if (elements.btnQfFrom) {
-    elements.btnQfFrom.addEventListener("click", () => {
-      openPicker("from", false, (val) => {
-        qfEditorState.from = val === "(None)" ? "" : val;
-        elements.qfFromBtnText.textContent = qfEditorState.from || "(None)";
-      }, qfEditorState.from);
-    });
-  }
-
-  if (elements.btnQfTo) {
-    elements.btnQfTo.addEventListener("click", () => {
-      openPicker("to", false, (val) => {
-        qfEditorState.to = val === "(None)" ? "" : val;
-        elements.qfToBtnText.textContent = qfEditorState.to || "(None)";
-      }, qfEditorState.to);
-    });
-  }
-
-  if (elements.btnSaveQuickFillOption) {
-    elements.btnSaveQuickFillOption.addEventListener("click", saveQuickFillOption);
-  }
-
-  if (elements.qfAmountInput) {
-    elements.qfAmountInput.addEventListener("input", handleQfAmountInput);
-    elements.qfAmountInput.addEventListener("focus", () => {
-      if (qfEditorCents > 0) {
-        requestAnimationFrame(() => {
-          elements.qfAmountInput.setSelectionRange(
-            elements.qfAmountInput.value.length,
-            elements.qfAmountInput.value.length
-          );
-        });
-      }
-    });
-  }
-
-  if (elements.btnDeleteQuickFillOption) {
-    elements.btnDeleteQuickFillOption.addEventListener("click", () => {
-      if (editorMode === "transaction") {
-        closeQuickFillEditor();
-        if (editorTxOriginal) {
-          undoTransaction(editorTxOriginal);
-        }
-        return;
-      }
-
-      if (qfEditorState.id) {
-        haptic(15);
-        const filtered = getQuickFillOptions().filter((o) => o.id !== qfEditorState.id);
-        saveQuickFillOptions(filtered);
-        closeQuickFillEditor();
-        renderQuickFillSettingsList();
-        showToast("Option deleted.", "info");
-      }
-    });
-  }
-
-  // Pluralization helper
   function formatPresetCount(count) {
     return `${count} ${count === 1 ? "preset" : "presets"}`;
   }
 
-  // Preset Backup & Restore (Export / Import Wheel Presets)
   async function exportQuickFillPresets() {
     const options = getQuickFillOptions();
-    if (!options || options.length === 0) {
+    if (!options.length) {
       showToast("No presets to export.", "info");
       return;
     }
 
     const jsonStr = JSON.stringify(options, null, 2);
-
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
+      if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(jsonStr);
         haptic(15);
         showToast(`Copied ${formatPresetCount(options.length)} to clipboard!`, "success");
         return;
       }
-    } catch (e) {
-      // Fallback below
-    }
+    } catch (_) {}
 
-    // Fallback: off-screen textarea copy without prompt
     try {
       const t = document.createElement("textarea");
       t.value = jsonStr;
-      t.style.position = "fixed";
-      t.style.top = "-9999px";
-      t.style.left = "-9999px";
-      t.style.opacity = "0";
-      t.style.pointerEvents = "none";
+      Object.assign(t.style, { position: "fixed", top: "-9999px", left: "-9999px", opacity: "0", pointerEvents: "none" });
       document.body.appendChild(t);
       t.select();
       document.execCommand("copy");
-      document.body.removeChild(t);
+      t.remove();
       haptic(15);
       showToast(`Copied ${formatPresetCount(options.length)} to clipboard!`, "success");
-    } catch (err) {
+    } catch (_) {
       showToast("Unable to copy presets to clipboard.", "error");
     }
   }
 
-  // In-memory conflict resolution queue
   let pendingConflicts = [];
   let pendingNonConflicts = [];
 
@@ -3036,25 +2132,19 @@
     if (elements.importConflictView) elements.importConflictView.style.display = "none";
     if (elements.importFallbackContainer) elements.importFallbackContainer.style.display = "none";
     if (elements.importFallbackTextarea) elements.importFallbackTextarea.value = "";
-    if (elements.importPresetsModal) {
-      elements.importPresetsModal.classList.add("open");
-      syncSystemBarColors();
-    }
+    setModalOpen(elements.importPresetsModal, true);
   }
 
   function closeImportModal() {
-    if (elements.importPresetsModal) {
-      elements.importPresetsModal.classList.remove("open");
-      syncSystemBarColors();
-    }
+    setModalOpen(elements.importPresetsModal, false);
   }
 
   async function handlePasteClipboardClick() {
     haptic(15);
     try {
-      if (navigator.clipboard && navigator.clipboard.readText) {
+      if (navigator.clipboard?.readText) {
         const text = await navigator.clipboard.readText();
-        if (text && text.trim()) {
+        if (text?.trim()) {
           processImportData(text.trim());
           return;
         }
@@ -3063,13 +2153,9 @@
       console.warn("Clipboard read error or denied:", err);
     }
 
-    // If direct clipboard reading is unavailable or blocked by browser permissions,
-    // gracefully show the clean in-app fallback textarea
     if (elements.importFallbackContainer) {
       elements.importFallbackContainer.style.display = "block";
-      if (elements.importFallbackTextarea) {
-        elements.importFallbackTextarea.focus();
-      }
+      elements.importFallbackTextarea?.focus();
       showToast("Clipboard blocked. Paste text manually below.", "info");
     }
   }
@@ -3084,28 +2170,25 @@
   }
 
   function formatPresetDetails(p) {
-    const amtStr = p.amount && p.amount > 0 ? `$${p.amount.toFixed(2)}` : "No amt";
+    const amtStr = p.amount && p.amount > 0 ? formatCurrency(p.amount) : "No amt";
     const catStr = p.category || "No cat";
-    const routeStr = (p.from || p.to) ? `${p.from || "Any"} → ${p.to || "Any"}` : "";
-    return routeStr ? `${amtStr} • ${catStr} • ${routeStr}` : `${amtStr} • ${catStr}`;
+    const routeStr = (p.from || p.to) ? ` • ${p.from || "Any"} → ${p.to || "Any"}` : "";
+    return `${amtStr} • ${catStr}${routeStr}`;
   }
 
   function processImportData(jsonText) {
     try {
       const parsed = JSON.parse(jsonText);
-      if (!Array.isArray(parsed)) {
-        throw new Error("Invalid format: expected array.");
-      }
+      if (!Array.isArray(parsed)) throw new Error("Invalid format: expected array.");
 
       const validPresets = [];
       parsed.forEach((item) => {
         if (!item || typeof item !== "object") return;
         const title = String(item.title || "").trim();
         if (!title) return;
-
         validPresets.push({
-          id: item.id || ("qf_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5)),
-          title: title,
+          id: item.id || generateId("qf"),
+          title,
           amount: typeof item.amount === "number" && item.amount > 0 ? item.amount : null,
           category: typeof item.category === "string" ? item.category : "",
           from: typeof item.from === "string" ? item.from : "",
@@ -3120,42 +2203,28 @@
       }
 
       const existing = getQuickFillOptions();
-
-      // Detect conflicts based on identical title/description (case-insensitive)
-      const existingMap = new Map();
-      existing.forEach((p) => {
-        existingMap.set(p.title.trim().toLowerCase(), p);
-      });
-
+      const existingMap = new Map(existing.map((p) => [p.title.trim().toLowerCase(), p]));
       const conflicts = [];
       const nonConflicts = [];
 
       validPresets.forEach((incoming) => {
         const key = incoming.title.trim().toLowerCase();
         if (existingMap.has(key)) {
-          conflicts.push({
-            incoming: incoming,
-            existing: existingMap.get(key),
-            choice: "replace" // Default to replace incoming
-          });
+          conflicts.push({ incoming, existing: existingMap.get(key), choice: "replace" });
         } else {
           nonConflicts.push(incoming);
         }
       });
 
-      // Scenario A: No conflicts at all!
       if (conflicts.length === 0) {
-        const finalPresets = [...existing, ...nonConflicts];
-        saveQuickFillOptions(finalPresets);
+        saveQuickFillOptions([...existing, ...nonConflicts]);
         renderQuickFillSettingsList();
-        updateWheelVisibility();
         closeImportModal();
         haptic(15);
         showToast(`Imported ${formatPresetCount(validPresets.length)} successfully!`, "success");
         return;
       }
 
-      // Scenario B: 1+ conflicts exist. Show Conflict Resolution View!
       pendingConflicts = conflicts;
       pendingNonConflicts = nonConflicts;
       renderConflictList();
@@ -3177,55 +2246,53 @@
   function renderConflictList() {
     if (!elements.conflictList) return;
     elements.conflictList.innerHTML = "";
+    const fragment = document.createDocumentFragment();
+
+    const makeComparisonRow = (tagClass, tagText, preset) => {
+      const row = document.createElement("div");
+      row.className = "conflict-row";
+      const tag = document.createElement("span");
+      tag.className = `conflict-tag ${tagClass}`;
+      tag.textContent = tagText;
+      const detailsText = formatPresetDetails(preset);
+      const details = document.createElement("span");
+      details.className = "conflict-details";
+      details.title = detailsText;
+      details.textContent = detailsText;
+      row.append(tag, details);
+      return row;
+    };
 
     pendingConflicts.forEach((conflict, index) => {
       const card = document.createElement("div");
       card.className = "conflict-item";
       card.dataset.index = index;
 
-      // Title
       const title = document.createElement("div");
       title.className = "conflict-item-title";
       title.textContent = conflict.incoming.title;
 
-      // Comparison Box
       const comp = document.createElement("div");
       comp.className = "conflict-comparison";
+      comp.append(
+        makeComparisonRow("existing", "Existing", conflict.existing),
+        makeComparisonRow("incoming", "Imported", conflict.incoming)
+      );
 
-      // Row: Existing
-      const existingRow = document.createElement("div");
-      existingRow.className = "conflict-row";
-      existingRow.innerHTML = `
-        <span class="conflict-tag existing">Existing</span>
-        <span class="conflict-details" title="${formatPresetDetails(conflict.existing)}">${formatPresetDetails(conflict.existing)}</span>
-      `;
-
-      // Row: Incoming
-      const incomingRow = document.createElement("div");
-      incomingRow.className = "conflict-row";
-      incomingRow.innerHTML = `
-        <span class="conflict-tag incoming">Imported</span>
-        <span class="conflict-details" title="${formatPresetDetails(conflict.incoming)}">${formatPresetDetails(conflict.incoming)}</span>
-      `;
-
-      comp.appendChild(existingRow);
-      comp.appendChild(incomingRow);
-
-      // Segmented Toggle Group
       const group = document.createElement("div");
       group.className = "conflict-toggle-group";
 
-      const keepBtn = document.createElement("button");
-      keepBtn.type = "button";
-      keepBtn.className = `conflict-choice-btn ${conflict.choice === "keep" ? "active" : ""}`;
-      keepBtn.dataset.choice = "keep";
-      keepBtn.textContent = "Keep Existing";
+      const makeChoiceBtn = (choiceVal, label) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `conflict-choice-btn ${conflict.choice === choiceVal ? "active" : ""}`;
+        btn.dataset.choice = choiceVal;
+        btn.textContent = label;
+        return btn;
+      };
 
-      const replaceBtn = document.createElement("button");
-      replaceBtn.type = "button";
-      replaceBtn.className = `conflict-choice-btn ${conflict.choice === "replace" ? "active" : ""}`;
-      replaceBtn.dataset.choice = "replace";
-      replaceBtn.textContent = "Replace";
+      const keepBtn = makeChoiceBtn("keep", "Keep Existing");
+      const replaceBtn = makeChoiceBtn("replace", "Replace");
 
       keepBtn.addEventListener("click", () => {
         haptic(10);
@@ -3233,7 +2300,6 @@
         keepBtn.classList.add("active");
         replaceBtn.classList.remove("active");
       });
-
       replaceBtn.addEventListener("click", () => {
         haptic(10);
         conflict.choice = "replace";
@@ -3241,214 +2307,82 @@
         keepBtn.classList.remove("active");
       });
 
-      group.appendChild(keepBtn);
-      group.appendChild(replaceBtn);
-
-      card.appendChild(title);
-      card.appendChild(comp);
-      card.appendChild(group);
-
-      elements.conflictList.appendChild(card);
+      group.append(keepBtn, replaceBtn);
+      card.append(title, comp, group);
+      fragment.appendChild(card);
     });
+
+    elements.conflictList.appendChild(fragment);
   }
 
   function setAllConflictsChoice(choice) {
     haptic(15);
-    pendingConflicts.forEach((c) => {
-      c.choice = choice;
+    pendingConflicts.forEach((c) => { c.choice = choice; });
+    elements.conflictList?.querySelectorAll(".conflict-item").forEach((card) => {
+      const keepBtn = card.querySelector('.conflict-choice-btn[data-choice="keep"]');
+      const replaceBtn = card.querySelector('.conflict-choice-btn[data-choice="replace"]');
+      keepBtn?.classList.toggle("active", choice === "keep");
+      replaceBtn?.classList.toggle("active", choice === "replace");
     });
-    if (elements.conflictList) {
-      const cards = elements.conflictList.querySelectorAll(".conflict-item");
-      cards.forEach((card) => {
-        const keepBtn = card.querySelector('.conflict-choice-btn[data-choice="keep"]');
-        const replaceBtn = card.querySelector('.conflict-choice-btn[data-choice="replace"]');
-        if (keepBtn && replaceBtn) {
-          if (choice === "keep") {
-            keepBtn.classList.add("active");
-            replaceBtn.classList.remove("active");
-          } else {
-            replaceBtn.classList.add("active");
-            keepBtn.classList.remove("active");
-          }
-        }
-      });
-    }
   }
 
   function applyConflictResolution() {
-    const existing = getQuickFillOptions();
-    
-    // Map existing items by lowercase title
-    const finalMap = new Map();
-    existing.forEach((p) => {
-      finalMap.set(p.title.trim().toLowerCase(), p);
-    });
+    const finalMap = new Map(getQuickFillOptions().map((p) => [p.title.trim().toLowerCase(), p]));
 
-    // Apply user choice for each conflict
     pendingConflicts.forEach((c) => {
-      const key = c.incoming.title.trim().toLowerCase();
       if (c.choice === "replace") {
-        // Replace with imported data while keeping original id for continuity
-        finalMap.set(key, {
-          ...c.incoming,
-          id: (finalMap.get(key) && finalMap.get(key).id) || c.incoming.id
-        });
+        const key = c.incoming.title.trim().toLowerCase();
+        finalMap.set(key, { ...c.incoming, id: finalMap.get(key)?.id || c.incoming.id });
       }
-      // If "keep", finalMap already has existing item unchanged!
     });
 
-    // Append non-conflicting new items
     pendingNonConflicts.forEach((p) => {
       const key = p.title.trim().toLowerCase();
-      if (!finalMap.has(key)) {
-        finalMap.set(key, p);
-      }
+      if (!finalMap.has(key)) finalMap.set(key, p);
     });
 
     const finalPresets = Array.from(finalMap.values());
     saveQuickFillOptions(finalPresets);
     renderQuickFillSettingsList();
-    updateWheelVisibility();
     closeImportModal();
     haptic(15);
     showToast(`Import finished! ${formatPresetCount(finalPresets.length)} ready.`, "success");
   }
 
-  if (elements.btnExportPresets) {
-    elements.btnExportPresets.addEventListener("click", exportQuickFillPresets);
-  }
+  // =========================================================================
+  // All Transactions Full-Screen Feed & Filters
+  // =========================================================================
 
-  if (elements.btnImportPresets) {
-    elements.btnImportPresets.addEventListener("click", openImportModal);
-  }
-
-  if (elements.btnCloseImportPresets) {
-    elements.btnCloseImportPresets.addEventListener("click", closeImportModal);
-  }
-
-  if (elements.btnPasteClipboard) {
-    elements.btnPasteClipboard.addEventListener("click", handlePasteClipboardClick);
-  }
-
-  if (elements.btnSubmitFallbackImport) {
-    elements.btnSubmitFallbackImport.addEventListener("click", handleFallbackImportSubmit);
-  }
-
-  if (elements.btnConflictKeepAll) {
-    elements.btnConflictKeepAll.addEventListener("click", () => setAllConflictsChoice("keep"));
-  }
-
-  if (elements.btnConflictReplaceAll) {
-    elements.btnConflictReplaceAll.addEventListener("click", () => setAllConflictsChoice("replace"));
-  }
-
-  if (elements.btnApplyConflictResolution) {
-    elements.btnApplyConflictResolution.addEventListener("click", applyConflictResolution);
-  }
-
-  if (elements.importPresetsModal) {
-    elements.importPresetsModal.addEventListener("click", (e) => {
-      if (e.target === elements.importPresetsModal) closeImportModal();
-    });
-  }
-
-  if (elements.btnOpenQuickFillSettings) {
-    elements.btnOpenQuickFillSettings.addEventListener("click", () => {
-      closeSettings();
-      openQuickFillSettings();
-    });
-  }
-
-  if (elements.btnCloseQuickFillSettings) {
-    elements.btnCloseQuickFillSettings.addEventListener("click", closeQuickFillSettings);
-  }
-
-  if (elements.btnAddQuickFillOption) {
-    elements.btnAddQuickFillOption.addEventListener("click", () => openQuickFillEditor());
-  }
-
-  if (elements.btnCloseQuickFillEditor) {
-    elements.btnCloseQuickFillEditor.addEventListener("click", closeQuickFillEditor);
-  }
-
-  if (elements.quickFillSettingsModal) {
-    elements.quickFillSettingsModal.addEventListener("click", (e) => {
-      if (e.target === elements.quickFillSettingsModal) closeQuickFillSettings();
-    });
-  }
-
-  if (elements.transactionEditorModal) {
-    elements.transactionEditorModal.addEventListener("click", (e) => {
-      if (e.target === elements.transactionEditorModal) closeQuickFillEditor();
-    });
-  }
-
-  // ==========================================================================
-  // All Transactions Full-Screen Feed & Multi-Year Management (v73)
-  // ==========================================================================
-
-  const ALL_TXS_KEY = "budget_all_txs";
   let allTransactionsList = [];
+  let allTxCacheLoaded = false;
   let filteredTransactionsList = [];
   let allTxRenderOffset = 0;
-  const ALL_TX_CHUNK_SIZE = 50;
   let allTxObserver = null;
   let searchDebounceTimer = null;
   let lastRenderedDate = null;
   let lastRenderedRow = null;
-  let isFetchingAllTx = false;
 
-  const allTxFilterState = {
-    search: "",
-    startDate: "",
-    endDate: "",
-    minCents: 0,
-    maxCents: 0,
-    category: "",
-    from: "",
-    to: ""
-  };
+  const allTxFilterState = { search: "", startDate: "", endDate: "", minCents: 0, maxCents: 0, category: "", from: "", to: "" };
+  const filterDraftState = { startDate: "", endDate: "", minCents: 0, maxCents: 0, category: "", from: "", to: "" };
 
-  const filterDraftState = {
-    startDate: "",
-    endDate: "",
-    minCents: 0,
-    maxCents: 0,
-    category: "",
-    from: "",
-    to: ""
-  };
-
-  function loadAllTransactionsFromStorage() {
-    try {
-      const raw = localStorage.getItem(ALL_TXS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          allTransactionsList = parsed;
-          return allTransactionsList;
-        }
-      }
-    } catch (e) {
-      console.warn("Failed to load cached all transactions", e);
-    }
-    allTransactionsList = [];
+  function loadAllTransactionsFromStorage(forceReload = false) {
+    if (allTxCacheLoaded && !forceReload) return allTransactionsList;
+    const parsed = readJsonStorage(STORAGE_KEYS.allTxs, []);
+    allTransactionsList = Array.isArray(parsed) ? parsed : [];
+    allTxCacheLoaded = true;
     return allTransactionsList;
   }
 
   function saveAllTransactionsToStorage(txs) {
-    try {
-      allTransactionsList = Array.isArray(txs) ? txs : [];
-      localStorage.setItem(ALL_TXS_KEY, JSON.stringify(allTransactionsList));
-    } catch (e) {
-      console.warn("Failed to save all transactions to cache", e);
-    }
+    allTransactionsList = Array.isArray(txs) ? txs : [];
+    allTxCacheLoaded = true;
+    writeJsonStorage(STORAGE_KEYS.allTxs, allTransactionsList);
   }
 
   function addToAllTransactions(tx) {
     const list = loadAllTransactionsFromStorage();
-    const item = {
-      id: tx.id || ("tx_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6)),
+    list.unshift({
+      id: tx.id || generateId("tx"),
       sheetName: tx.sheetName || null,
       row: tx.row || null,
       date: tx.date || getFormattedDate(new Date()),
@@ -3457,27 +2391,17 @@
       from: tx.from || "",
       to: tx.to || "",
       amount: parseFloat(tx.amount) || 0,
+      skip: Boolean(tx.skip),
       timestamp: Date.now()
-    };
-    list.unshift(item);
+    });
     saveAllTransactionsToStorage(list);
-    if (elements.allTransactionsModal && elements.allTransactionsModal.classList.contains("open")) {
-      applyAllTxFiltersAndRender(false);
-    }
+    if (elements.allTransactionsModal?.classList.contains("open")) applyAllTxFiltersAndRender(false);
   }
 
   function removeFromAllTransactions(item) {
-    const list = loadAllTransactionsFromStorage();
-    const filtered = list.filter((t) => {
-      if (item.id && t.id && t.id === item.id) return false;
-      if (item.sheetName && item.row && t.sheetName === item.sheetName && t.row === item.row) return false;
-      if (item.description === t.description && Math.abs(item.amount - t.amount) < 0.01 && item.date === t.date) return false;
-      return true;
-    });
+    const filtered = loadAllTransactionsFromStorage().filter((t) => !isSameTransaction(t, item));
     saveAllTransactionsToStorage(filtered);
-    if (elements.allTransactionsModal && elements.allTransactionsModal.classList.contains("open")) {
-      applyAllTxFiltersAndRender(false);
-    }
+    if (elements.allTransactionsModal?.classList.contains("open")) applyAllTxFiltersAndRender(false);
   }
 
   async function fetchAllTransactionsFromSheet(showFeedback = false) {
@@ -3492,17 +2416,19 @@
     if (isFetchingAllTx) return;
 
     isFetchingAllTx = true;
-    if (elements.btnRefreshAllTx) {
-      elements.btnRefreshAllTx.classList.add("spinning");
-    }
+    const epochAtStart = localMutationEpoch;
+    elements.btnRefreshAllTx?.classList.add("spinning");
 
     try {
-      const url = `${state.scriptUrl}${state.scriptUrl.includes("?") ? "&" : "?"}action=all&t=${Date.now()}`;
-      const res = await fetch(url);
+      const res = await fetch(buildScriptUrl("all"));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (data && data.success && Array.isArray(data.transactions)) {
-        saveAllTransactionsToStorage(data.transactions);
-        applyAllTxFiltersAndRender(false);
+
+      if (data?.success && Array.isArray(data.transactions)) {
+        if (epochAtStart === localMutationEpoch) {
+          saveAllTransactionsToStorage(data.transactions);
+          applyAllTxFiltersAndRender(false);
+        }
         if (showFeedback) showToast(`Synced ${data.transactions.length} transactions from Sheet`, "success");
       } else if (showFeedback) {
         showToast("No transactions found in Sheet.", "info");
@@ -3512,117 +2438,77 @@
       if (showFeedback) showToast("Could not sync with sheet (offline?)", "error");
     } finally {
       isFetchingAllTx = false;
-      if (elements.btnRefreshAllTx) {
-        elements.btnRefreshAllTx.classList.remove("spinning");
+      elements.btnRefreshAllTx?.classList.remove("spinning");
+    }
+  }
+
+  function isRealFilterVal(val) {
+    return Boolean(val && val !== "(All)" && val !== "(None)");
+  }
+
+  function createFilterPredicate() {
+    const q = (allTxFilterState.search || "").toLowerCase().trim();
+    const { startDate, endDate, minCents, maxCents, category, from, to } = allTxFilterState;
+    const checkCat = isRealFilterVal(category);
+    const checkFrom = isRealFilterVal(from);
+    const checkTo = isRealFilterVal(to);
+
+    return (tx) => {
+      if (!tx) return false;
+      if (q) {
+        const haystack = [
+          tx.description || "",
+          tx.category || "",
+          tx.from || "",
+          tx.to || "",
+          tx.date || "",
+          formatHumanDate(tx.date || ""),
+          tx.amount ?? ""
+        ].join("\0").toLowerCase();
+        if (!haystack.includes(q)) return false;
       }
-    }
-  }
-
-  function formatCurrency(val) {
-    const num = parseFloat(val) || 0;
-    return "$" + num.toFixed(2);
-  }
-
-  function matchesFilter(tx) {
-    if (!tx) return false;
-
-    // 1. Text search
-    if (allTxFilterState.search) {
-      const q = allTxFilterState.search.toLowerCase().trim();
-      const desc = String(tx.description || "").toLowerCase();
-      const cat = String(tx.category || "").toLowerCase();
-      const from = String(tx.from || "").toLowerCase();
-      const to = String(tx.to || "").toLowerCase();
-      const dateStr = String(tx.date || "");
-      const humanDate = formatHumanDate(dateStr).toLowerCase();
-      const amtStr = String(tx.amount || "");
-      
-      const match = desc.includes(q) || cat.includes(q) || from.includes(q) || 
-                    to.includes(q) || dateStr.includes(q) || humanDate.includes(q) ||
-                    amtStr.includes(q);
-      if (!match) return false;
-    }
-
-    // 2. Date Range
-    if (allTxFilterState.startDate && tx.date) {
-      if (tx.date < allTxFilterState.startDate) return false;
-    }
-    if (allTxFilterState.endDate && tx.date) {
-      if (tx.date > allTxFilterState.endDate) return false;
-    }
-
-    // 3. Amount Range
-    if (allTxFilterState.minCents > 0) {
-      const txCents = Math.round((parseFloat(tx.amount) || 0) * 100);
-      if (txCents < allTxFilterState.minCents) return false;
-    }
-    if (allTxFilterState.maxCents > 0) {
-      const txCents = Math.round((parseFloat(tx.amount) || 0) * 100);
-      if (txCents > allTxFilterState.maxCents) return false;
-    }
-
-    // 4. Category
-    if (allTxFilterState.category && allTxFilterState.category !== "(All)" && allTxFilterState.category !== "(None)") {
-      if (tx.category !== allTxFilterState.category) return false;
-    }
-
-    // 5. From Account
-    if (allTxFilterState.from && allTxFilterState.from !== "(All)" && allTxFilterState.from !== "(None)") {
-      if (tx.from !== allTxFilterState.from) return false;
-    }
-
-    // 6. To Account
-    if (allTxFilterState.to && allTxFilterState.to !== "(All)" && allTxFilterState.to !== "(None)") {
-      if (tx.to !== allTxFilterState.to) return false;
-    }
-
-    return true;
+      if (startDate && tx.date && tx.date < startDate) return false;
+      if (endDate && tx.date && tx.date > endDate) return false;
+      if (minCents > 0 || maxCents > 0) {
+        const txCents = Math.round((parseFloat(tx.amount) || 0) * 100);
+        if (minCents > 0 && txCents < minCents) return false;
+        if (maxCents > 0 && txCents > maxCents) return false;
+      }
+      if (checkCat && tx.category !== category) return false;
+      if (checkFrom && tx.from !== from) return false;
+      if (checkTo && tx.to !== to) return false;
+      return true;
+    };
   }
 
   function formatDateSeparator(dateStr) {
     if (!dateStr) return "Unknown Date";
     const todayStr = getFormattedDate(new Date());
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = getFormattedDate(yesterday);
-
+    const yestStr = getYesterdayDateStr();
     const pretty = formatHumanDate(dateStr);
-    if (dateStr === todayStr) {
-      return `Today · ${pretty}`;
-    }
-    if (dateStr === yesterdayStr) {
-      return `Yesterday · ${pretty}`;
-    }
+    if (dateStr === todayStr) return `Today · ${pretty}`;
+    if (dateStr === yestStr) return `Yesterday · ${pretty}`;
     return pretty;
   }
 
-  function isAnyFilterActive() {
-    return Boolean(
+  function updateFilterButtonActiveState() {
+    const hasFilter = Boolean(
       allTxFilterState.startDate ||
       allTxFilterState.endDate ||
       allTxFilterState.minCents > 0 ||
       allTxFilterState.maxCents > 0 ||
-      (allTxFilterState.category && allTxFilterState.category !== "(All)" && allTxFilterState.category !== "(None)") ||
-      (allTxFilterState.from && allTxFilterState.from !== "(All)" && allTxFilterState.from !== "(None)") ||
-      (allTxFilterState.to && allTxFilterState.to !== "(All)" && allTxFilterState.to !== "(None)")
+      isRealFilterVal(allTxFilterState.category) ||
+      isRealFilterVal(allTxFilterState.from) ||
+      isRealFilterVal(allTxFilterState.to)
     );
-  }
-
-  function updateFilterButtonActiveState() {
-    const hasFilter = isAnyFilterActive();
-    if (elements.btnOpenAllTxFilter) {
-      elements.btnOpenAllTxFilter.classList.toggle("has-filter", hasFilter);
-    }
+    elements.btnOpenAllTxFilter?.classList.toggle("has-filter", hasFilter);
   }
 
   function applyAllTxFiltersAndRender(resetScroll = true) {
     if (!elements.allTransactionsContainer) return;
-    filteredTransactionsList = allTransactionsList.filter(matchesFilter);
+    filteredTransactionsList = allTransactionsList.filter(createFilterPredicate());
 
-    if (elements.allTxCountBadge) {
-      elements.allTxCountBadge.textContent = filteredTransactionsList.length;
-    }
-
+    if (elements.allTxCountBadge) elements.allTxCountBadge.textContent = filteredTransactionsList.length;
     updateFilterButtonActiveState();
 
     allTxRenderOffset = 0;
@@ -3634,59 +2520,47 @@
       const empty = document.createElement("div");
       empty.className = "recent-empty";
       empty.style.padding = "40px 16px";
-      empty.textContent = allTransactionsList.length === 0 
-        ? "No transactions found." 
+      empty.textContent = allTransactionsList.length === 0
+        ? "No transactions found."
         : "No transactions match your search/filters.";
       elements.allTransactionsContainer.appendChild(empty);
+      if (elements.allTxSentinel) elements.allTransactionsContainer.appendChild(elements.allTxSentinel);
       return;
     }
 
     appendNextAllTxChunk();
-
-    if (resetScroll && elements.allTransactionsContainer) {
-      elements.allTransactionsContainer.scrollTop = 0;
-    }
+    if (resetScroll) elements.allTransactionsContainer.scrollTop = 0;
   }
 
   function appendNextAllTxChunk() {
-    if (!elements.allTransactionsContainer) return;
-    if (allTxRenderOffset >= filteredTransactionsList.length) return;
+    if (!elements.allTransactionsContainer || allTxRenderOffset >= filteredTransactionsList.length) return;
 
-    const chunk = filteredTransactionsList.slice(allTxRenderOffset, allTxRenderOffset + ALL_TX_CHUNK_SIZE);
+    const chunk = filteredTransactionsList.slice(allTxRenderOffset, allTxRenderOffset + LIMITS.ALL_TX_CHUNK);
     const fragment = document.createDocumentFragment();
 
     for (let i = 0; i < chunk.length; i++) {
       try {
         const item = chunk[i];
         const itemDate = item.date || "";
-
-        // Check if we need a date separator header
         if (itemDate !== lastRenderedDate) {
           lastRenderedDate = itemDate;
-          if (lastRenderedRow) {
-            lastRenderedRow.classList.add("no-separator");
-          }
+          lastRenderedRow?.classList.add("no-separator");
+
           const sep = document.createElement("div");
           sep.className = "all-tx-date-separator";
 
           const lineLeft = document.createElement("div");
           lineLeft.className = "all-tx-date-line left";
-
           const textSpan = document.createElement("span");
           textSpan.className = "all-tx-date-text";
           textSpan.textContent = formatDateSeparator(itemDate);
-
           const lineRight = document.createElement("div");
           lineRight.className = "all-tx-date-line right";
 
-          sep.appendChild(lineLeft);
-          sep.appendChild(textSpan);
-          sep.appendChild(lineRight);
-
+          sep.append(lineLeft, textSpan, lineRight);
           fragment.appendChild(sep);
         }
 
-        // Transaction row
         const row = createTransactionRow(item, false);
         lastRenderedRow = row;
         fragment.appendChild(row);
@@ -3697,9 +2571,7 @@
 
     elements.allTransactionsContainer.appendChild(fragment);
     allTxRenderOffset += chunk.length;
-    if (elements.allTxSentinel) {
-      elements.allTransactionsContainer.appendChild(elements.allTxSentinel);
-    }
+    if (elements.allTxSentinel) elements.allTransactionsContainer.appendChild(elements.allTxSentinel);
     if (allTxRenderOffset >= filteredTransactionsList.length && lastRenderedRow) {
       lastRenderedRow.classList.add("no-separator");
     }
@@ -3707,36 +2579,57 @@
 
   function setupAllTxObserver() {
     if (allTxObserver) {
-      try {
-        allTxObserver.disconnect();
-      } catch (e) {}
+      try { allTxObserver.disconnect(); } catch (_) {}
+      allTxObserver = null;
     }
     if (!elements.allTxSentinel) return;
 
     try {
       allTxObserver = new IntersectionObserver((entries) => {
-        if (entries[0] && entries[0].isIntersecting) {
-          appendNextAllTxChunk();
-        }
-      }, {
-        root: null,
-        rootMargin: "300px"
-      });
-
+        if (entries[0]?.isIntersecting) appendNextAllTxChunk();
+      }, { root: elements.allTransactionsContainer || null, rootMargin: "300px" });
       allTxObserver.observe(elements.allTxSentinel);
     } catch (e) {
       console.warn("IntersectionObserver init error:", e);
     }
   }
 
+  function syncDraftWithActiveFilter() {
+    Object.assign(filterDraftState, {
+      startDate: allTxFilterState.startDate,
+      endDate: allTxFilterState.endDate,
+      minCents: allTxFilterState.minCents,
+      maxCents: allTxFilterState.maxCents,
+      category: allTxFilterState.category,
+      from: allTxFilterState.from,
+      to: allTxFilterState.to
+    });
+  }
+
+  function setPillText(textEl, value, emptyLabel) {
+    if (!textEl) return;
+    const isEmpty = !value || value === "(None)";
+    textEl.textContent = isEmpty ? emptyLabel : value;
+    textEl.classList.toggle("placeholder", isEmpty);
+  }
+
+  function updateFilterModalUI() {
+    setPillText(elements.filterStartDateText, filterDraftState.startDate ? formatHumanDate(filterDraftState.startDate) : "", "Start Date");
+    if (elements.filterStartDatePicker) elements.filterStartDatePicker.value = filterDraftState.startDate || "";
+
+    setPillText(elements.filterEndDateText, filterDraftState.endDate ? formatHumanDate(filterDraftState.endDate) : "", "End Date");
+    if (elements.filterEndDatePicker) elements.filterEndDatePicker.value = filterDraftState.endDate || "";
+
+    if (elements.filterMinAmount) elements.filterMinAmount.value = filterDraftState.minCents > 0 ? formatCentsWithCommas(filterDraftState.minCents) : "";
+    if (elements.filterMaxAmount) elements.filterMaxAmount.value = filterDraftState.maxCents > 0 ? formatCentsWithCommas(filterDraftState.maxCents) : "";
+
+    setPillText(elements.filterCatText, filterDraftState.category, "(None)");
+    setPillText(elements.filterFromText, filterDraftState.from, "(None)");
+    setPillText(elements.filterToText, filterDraftState.to, "(None)");
+  }
+
   function resetAllTxFilters() {
-    allTxFilterState.startDate = "";
-    allTxFilterState.endDate = "";
-    allTxFilterState.minCents = 0;
-    allTxFilterState.maxCents = 0;
-    allTxFilterState.category = "";
-    allTxFilterState.from = "";
-    allTxFilterState.to = "";
+    Object.assign(allTxFilterState, { startDate: "", endDate: "", minCents: 0, maxCents: 0, category: "", from: "", to: "" });
     syncDraftWithActiveFilter();
     updateFilterModalUI();
     applyAllTxFiltersAndRender(true);
@@ -3746,80 +2639,15 @@
   function openAllTxFilterModal() {
     syncDraftWithActiveFilter();
     updateFilterModalUI();
-    elements.allTxFilterModal.classList.add("open");
-    syncSystemBarColors();
+    setModalOpen(elements.allTxFilterModal, true);
   }
 
   function closeAllTxFilterModal() {
-    elements.allTxFilterModal.classList.remove("open");
-    syncSystemBarColors();
-  }
-
-  function syncDraftWithActiveFilter() {
-    filterDraftState.startDate = allTxFilterState.startDate;
-    filterDraftState.endDate = allTxFilterState.endDate;
-    filterDraftState.minCents = allTxFilterState.minCents;
-    filterDraftState.maxCents = allTxFilterState.maxCents;
-    filterDraftState.category = allTxFilterState.category;
-    filterDraftState.from = allTxFilterState.from;
-    filterDraftState.to = allTxFilterState.to;
-  }
-
-  function updateFilterModalUI() {
-    if (elements.filterStartDateText) {
-      elements.filterStartDateText.textContent = filterDraftState.startDate 
-        ? formatHumanDate(filterDraftState.startDate) 
-        : "Start Date";
-      elements.filterStartDateText.classList.toggle("placeholder", !filterDraftState.startDate);
-    }
-    if (elements.filterStartDatePicker) {
-      elements.filterStartDatePicker.value = filterDraftState.startDate || "";
-    }
-
-    if (elements.filterEndDateText) {
-      elements.filterEndDateText.textContent = filterDraftState.endDate 
-        ? formatHumanDate(filterDraftState.endDate) 
-        : "End Date";
-      elements.filterEndDateText.classList.toggle("placeholder", !filterDraftState.endDate);
-    }
-    if (elements.filterEndDatePicker) {
-      elements.filterEndDatePicker.value = filterDraftState.endDate || "";
-    }
-
-    if (elements.filterMinAmount) {
-      elements.filterMinAmount.value = filterDraftState.minCents > 0 
-        ? formatCentsWithCommas(filterDraftState.minCents) 
-        : "";
-    }
-    if (elements.filterMaxAmount) {
-      elements.filterMaxAmount.value = filterDraftState.maxCents > 0 
-        ? formatCentsWithCommas(filterDraftState.maxCents) 
-        : "";
-    }
-
-    if (elements.filterCatText) {
-      elements.filterCatText.textContent = filterDraftState.category || "(None)";
-      elements.filterCatText.classList.toggle("placeholder", !filterDraftState.category || filterDraftState.category === "(None)");
-    }
-    if (elements.filterFromText) {
-      elements.filterFromText.textContent = filterDraftState.from || "(None)";
-      elements.filterFromText.classList.toggle("placeholder", !filterDraftState.from || filterDraftState.from === "(None)");
-    }
-    if (elements.filterToText) {
-      elements.filterToText.textContent = filterDraftState.to || "(None)";
-      elements.filterToText.classList.toggle("placeholder", !filterDraftState.to || filterDraftState.to === "(None)");
-    }
+    setModalOpen(elements.allTxFilterModal, false);
   }
 
   function applyFilterModal() {
-    allTxFilterState.startDate = filterDraftState.startDate;
-    allTxFilterState.endDate = filterDraftState.endDate;
-    allTxFilterState.minCents = filterDraftState.minCents;
-    allTxFilterState.maxCents = filterDraftState.maxCents;
-    allTxFilterState.category = filterDraftState.category;
-    allTxFilterState.from = filterDraftState.from;
-    allTxFilterState.to = filterDraftState.to;
-
+    Object.assign(allTxFilterState, filterDraftState);
     closeAllTxFilterModal();
     applyAllTxFiltersAndRender(true);
     haptic(15);
@@ -3827,260 +2655,360 @@
 
   function openAllTransactionsPage() {
     haptic(15);
-    if (elements.allTransactionsModal) {
-      elements.allTransactionsModal.classList.add("open");
-      syncSystemBarColors();
-    }
-
+    setModalOpen(elements.allTransactionsModal, true);
     try {
-      loadAllTransactionsFromStorage();
+      loadAllTransactionsFromStorage(true);
       setupAllTxObserver();
       applyAllTxFiltersAndRender(true);
     } catch (err) {
       console.error("Error opening all transactions page:", err);
     }
-
-    // Background sync from sheet
-    try {
-      fetchAllTransactionsFromSheet(false);
-    } catch (e) {
-      console.warn("fetchAllTransactionsFromSheet error:", e);
-    }
+    fetchAllTransactionsFromSheet(false);
   }
 
   function closeAllTransactionsPage() {
-    if (elements.allTransactionsModal) {
-      elements.allTransactionsModal.classList.remove("open");
-      syncSystemBarColors();
+    if (allTxObserver) {
+      try { allTxObserver.disconnect(); } catch (_) {}
+      allTxObserver = null;
     }
+    setModalOpen(elements.allTransactionsModal, false);
   }
 
-  // Wiring All Transactions & Filter Listeners
-  if (elements.btnSeeAllTransactions) {
-    elements.btnSeeAllTransactions.addEventListener("click", (e) => {
+  // =========================================================================
+  // Event Listener Bindings & Initialization
+  // =========================================================================
+
+  function bindEventListeners() {
+    // Main Date Pills
+    elements.btnDateToday?.addEventListener("click", () => setDate(getFormattedDate(new Date())));
+    elements.btnDateYesterday?.addEventListener("click", () => setDate(getYesterdayDateStr()));
+    elements.btnDateCustom?.addEventListener("click", () => openNativeDatePicker(elements.datePicker));
+    elements.datePicker?.addEventListener("change", (e) => {
+      if (e.target.value) setDate(e.target.value);
+    });
+
+    // Main ATM Amount & Description Inputs
+    bindAtmAmountInput(elements.amountInput, (cents) => {
+      currentCents = cents;
+      updateRoundUpUI();
+    });
+    elements.amountInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        elements.descInput?.focus();
+      }
+    });
+    elements.descInput?.addEventListener("input", () => {
+      if (elements.descInput.value.length > 0) {
+        if (currentWheelIndex !== 0) resetWheelToBlank();
+        elements.descSplitContainer?.classList.add("desc-expanded");
+      } else {
+        elements.descSplitContainer?.classList.remove("desc-expanded");
+      }
+    });
+    elements.descInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        elements.descInput.blur();
+        openPicker("category");
+      }
+    });
+
+    // Homescreen Category / From / To & Settings Defaults
+    elements.btnSelectCategory?.addEventListener("click", () => openPicker("category"));
+    elements.btnSelectFrom?.addEventListener("click", () => openPicker("from"));
+    elements.btnSelectTo?.addEventListener("click", () => openPicker("to"));
+
+    elements.btnDefaultCategory?.addEventListener("click", () => openPicker("category", true));
+    elements.btnDefaultFrom?.addEventListener("click", () => openPicker("from", true));
+    elements.btnDefaultTo?.addEventListener("click", () => openPicker("to", true));
+
+    // Round Up Account Pickers & Main Toggle
+    elements.btnRoundUpFrom?.addEventListener("click", () => {
+      openPicker("from", false, (val) => {
+        if (val && val !== "(None)") {
+          state.roundUp.from = val;
+          writeStorage(STORAGE_KEYS.roundUpFrom, val);
+          updateRoundUpSettingsUI();
+          updateRoundUpUI();
+        }
+      }, state.roundUp.from, false, state.roundUp.to);
+    });
+    elements.btnRoundUpTo?.addEventListener("click", () => {
+      openPicker("to", false, (val) => {
+        if (val && val !== "(None)") {
+          state.roundUp.to = val;
+          writeStorage(STORAGE_KEYS.roundUpTo, val);
+          updateRoundUpSettingsUI();
+          updateRoundUpUI();
+        }
+      }, state.roundUp.to, false, state.roundUp.from);
+    });
+    elements.btnRoundUpToggle?.addEventListener("click", () => {
+      haptic(12);
+      state.roundUp.userToggled = !isRoundUpActive();
+      updateRoundUpUI();
+    });
+
+    // Picker Overlay Dismiss
+    elements.pickerOverlay?.addEventListener("click", (e) => {
+      if (e.target === elements.pickerBackdrop || !e.target.closest(".picker-option")) {
+        closePicker();
+      }
+    });
+
+    // Logo Force Refresh (click & Enter/Space keyboard access)
+    elements.brandLogo?.addEventListener("click", forceAppUpdate);
+    elements.brandLogo?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        forceAppUpdate();
+      }
+    });
+
+    // Submit & Reset Wheel
+    elements.btnSubmit?.addEventListener("click", submitTransaction);
+    elements.btnWheelReset?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      haptic(15);
+      elements.btnWheelReset.blur();
+      resetTransactionForm();
+    });
+
+    // Settings Modal & Toggles
+    elements.btnOpenSettings?.addEventListener("click", openSettings);
+    elements.btnCloseSettings?.addEventListener("click", closeSettings);
+    bindBackdropClose(elements.settingsModal, closeSettings);
+    elements.btnSaveSettings?.addEventListener("click", saveSettings);
+
+    elements.hapticsToggle?.addEventListener("change", (e) => {
+      state.hapticsEnabled = e.target.checked;
+      writeStorage(STORAGE_KEYS.hapticsEnabled, String(state.hapticsEnabled));
+      if (state.hapticsEnabled) haptic(15);
+    });
+    elements.animationsToggle?.addEventListener("change", (e) => {
+      state.animationsEnabled = e.target.checked;
+      writeStorage(STORAGE_KEYS.animationsEnabled, String(state.animationsEnabled));
+      if (state.hapticsEnabled) haptic(12);
+    });
+
+    // Easter Egg: 5 taps on version tag toggles Round-Up Savings
+    if (elements.settingsVersion) {
+      elements.settingsVersion.textContent = APP_VERSION;
+      let versionTapCount = 0;
+      let lastVersionTapTime = 0;
+
+      elements.settingsVersion.addEventListener("click", () => {
+        const now = Date.now();
+        if (now - lastVersionTapTime > TIMINGS.EASTER_EGG_MS) versionTapCount = 0;
+        lastVersionTapTime = now;
+        versionTapCount++;
+
+        if (versionTapCount >= 5) {
+          versionTapCount = 0;
+          haptic([15, 40, 15]);
+          state.roundUp.unlocked = !state.roundUp.unlocked;
+          writeStorage(STORAGE_KEYS.roundUpUnlocked, String(state.roundUp.unlocked));
+          updateRoundUpSettingsUI();
+          updateRoundUpUI();
+          showToast(state.roundUp.unlocked ? "Round Up Savings unlocked." : "Round Up Savings hidden.", state.roundUp.unlocked ? "success" : "info");
+        } else {
+          haptic(10);
+        }
+      });
+    }
+
+    elements.queueBadge?.addEventListener("click", () => processOfflineQueue(true));
+
+    // Recent Transactions & Account Balances Modals
+    elements.btnOpenRecent?.addEventListener("click", openRecentModal);
+    bindBackdropClose(elements.recentModal, closeRecentModal);
+    elements.btnRefreshRecent?.addEventListener("click", () => {
+      haptic(12);
+      fetchRecentTransactionsFromSheet(true);
+    });
+    elements.btnUndoRecent?.addEventListener("click", () => {
+      const list = getRecentTransactions();
+      if (list.length > 0) undoTransaction(list[0]);
+    });
+
+    elements.btnOpenBalances?.addEventListener("click", openBalancesModal);
+    elements.btnCloseBalances?.addEventListener("click", closeBalancesModal);
+    bindBackdropClose(elements.balancesModal, closeBalancesModal);
+    elements.btnRefreshBalances?.addEventListener("click", () => {
+      haptic(12);
+      fetchAccountBalances(true);
+    });
+
+    // Quick Fill Settings, Editor & Import/Export
+    elements.btnOpenQuickFillSettings?.addEventListener("click", () => {
+      closeSettings();
+      openQuickFillSettings();
+    });
+    elements.btnCloseQuickFillSettings?.addEventListener("click", closeQuickFillSettings);
+    bindBackdropClose(elements.quickFillSettingsModal, closeQuickFillSettings);
+    elements.btnAddQuickFillOption?.addEventListener("click", () => openQuickFillEditor());
+    elements.btnCloseQuickFillEditor?.addEventListener("click", closeQuickFillEditor);
+    bindBackdropClose(elements.transactionEditorModal, closeQuickFillEditor);
+    elements.btnSaveQuickFillOption?.addEventListener("click", saveQuickFillOption);
+
+    bindAtmAmountInput(elements.qfAmountInput, (cents) => { qfEditorCents = cents; });
+    elements.btnQfDate?.addEventListener("click", () => openNativeDatePicker(elements.qfDatePicker));
+    elements.qfDatePicker?.addEventListener("change", (e) => {
+      if (e.target.value) {
+        editorTxDate = e.target.value;
+        if (elements.qfDateText) elements.qfDateText.textContent = formatHumanDate(editorTxDate);
+      }
+    });
+
+    [
+      { btn: elements.btnQfCategory, field: "category", textEl: elements.qfCatBtnText },
+      { btn: elements.btnQfFrom, field: "from", textEl: elements.qfFromBtnText },
+      { btn: elements.btnQfTo, field: "to", textEl: elements.qfToBtnText }
+    ].forEach(({ btn, field, textEl }) => {
+      btn?.addEventListener("click", () => {
+        openPicker(field, false, (val) => {
+          qfEditorState[field] = val === "(None)" ? "" : val;
+          if (textEl) textEl.textContent = qfEditorState[field] || "(None)";
+        }, qfEditorState[field]);
+      });
+    });
+
+    elements.btnDeleteQuickFillOption?.addEventListener("click", () => {
+      if (editorMode === "transaction") {
+        closeQuickFillEditor();
+        if (editorTxOriginal) undoTransaction(editorTxOriginal);
+        return;
+      }
+      if (qfEditorState.id) {
+        haptic(15);
+        saveQuickFillOptions(getQuickFillOptions().filter((o) => o.id !== qfEditorState.id));
+        closeQuickFillEditor();
+        renderQuickFillSettingsList();
+        showToast("Option deleted.", "info");
+      }
+    });
+
+    elements.btnExportPresets?.addEventListener("click", exportQuickFillPresets);
+    elements.btnImportPresets?.addEventListener("click", openImportModal);
+    elements.btnCloseImportPresets?.addEventListener("click", closeImportModal);
+    bindBackdropClose(elements.importPresetsModal, closeImportModal);
+    elements.btnPasteClipboard?.addEventListener("click", handlePasteClipboardClick);
+    elements.btnSubmitFallbackImport?.addEventListener("click", handleFallbackImportSubmit);
+    elements.btnConflictKeepAll?.addEventListener("click", () => setAllConflictsChoice("keep"));
+    elements.btnConflictReplaceAll?.addEventListener("click", () => setAllConflictsChoice("replace"));
+    elements.btnApplyConflictResolution?.addEventListener("click", applyConflictResolution);
+
+    // All Transactions Feed & Filters
+    elements.btnSeeAllTransactions?.addEventListener("click", (e) => {
       e.preventDefault();
+      e.stopPropagation();
       openAllTransactionsPage();
     });
-  }
-
-  // Backup event delegation in case DOM event bubbling or dynamic container replacement occurs
-  if (elements.recentModal) {
-    elements.recentModal.addEventListener("click", (e) => {
-      const btn = e.target.closest("#btnSeeAllTransactions");
-      if (btn) {
-        e.preventDefault();
-        e.stopPropagation();
-        openAllTransactionsPage();
-      }
-    });
-  }
-
-  // Backup scroll-based chunk loading for All Transactions container
-  if (elements.allTransactionsContainer) {
-    elements.allTransactionsContainer.addEventListener("scroll", () => {
+    elements.allTransactionsContainer?.addEventListener("scroll", () => {
+      if (allTxRenderOffset >= filteredTransactionsList.length) return;
       const el = elements.allTransactionsContainer;
-      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 250) {
-        appendNextAllTxChunk();
-      }
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 250) appendNextAllTxChunk();
     }, { passive: true });
-  }
+    elements.btnBackToRecent?.addEventListener("click", closeAllTransactionsPage);
+    elements.btnRefreshAllTx?.addEventListener("click", () => fetchAllTransactionsFromSheet(true));
 
-  if (elements.btnBackToRecent) {
-    elements.btnBackToRecent.addEventListener("click", closeAllTransactionsPage);
-  }
+    elements.btnOpenAllTxFilter?.addEventListener("click", openAllTxFilterModal);
+    elements.btnCloseAllTxFilter?.addEventListener("click", closeAllTxFilterModal);
+    bindBackdropClose(elements.allTxFilterModal, closeAllTxFilterModal);
+    elements.btnApplyAllTxFilters?.addEventListener("click", applyFilterModal);
+    elements.btnResetAllTxFilters?.addEventListener("click", resetAllTxFilters);
 
-  if (elements.btnRefreshAllTx) {
-    elements.btnRefreshAllTx.addEventListener("click", () => {
-      fetchAllTransactionsFromSheet(true);
+    [
+      { btn: elements.btnFilterStartDate, picker: elements.filterStartDatePicker, textEl: elements.filterStartDateText, key: "startDate", placeholder: "Start Date" },
+      { btn: elements.btnFilterEndDate, picker: elements.filterEndDatePicker, textEl: elements.filterEndDateText, key: "endDate", placeholder: "End Date" }
+    ].forEach(({ btn, picker, textEl, key, placeholder }) => {
+      btn?.addEventListener("click", () => openNativeDatePicker(picker));
+      picker?.addEventListener("change", (e) => {
+        filterDraftState[key] = e.target.value || "";
+        setPillText(textEl, filterDraftState[key] ? formatHumanDate(filterDraftState[key]) : "", placeholder);
+      });
     });
-  }
 
-  if (elements.btnOpenAllTxFilter) {
-    elements.btnOpenAllTxFilter.addEventListener("click", openAllTxFilterModal);
-  }
+    bindAtmAmountInput(elements.filterMinAmount, (cents) => { filterDraftState.minCents = cents; });
+    bindAtmAmountInput(elements.filterMaxAmount, (cents) => { filterDraftState.maxCents = cents; });
 
-  if (elements.btnCloseAllTxFilter) {
-    elements.btnCloseAllTxFilter.addEventListener("click", closeAllTxFilterModal);
-  }
-
-  if (elements.allTxFilterModal) {
-    elements.allTxFilterModal.addEventListener("click", (e) => {
-      if (e.target === elements.allTxFilterModal) closeAllTxFilterModal();
+    [
+      { btn: elements.btnFilterCategory, field: "category", textEl: elements.filterCatText },
+      { btn: elements.btnFilterFrom, field: "from", textEl: elements.filterFromText },
+      { btn: elements.btnFilterTo, field: "to", textEl: elements.filterToText }
+    ].forEach(({ btn, field, textEl }) => {
+      btn?.addEventListener("click", () => {
+        openPicker(field, false, (val) => {
+          filterDraftState[field] = (!val || val === "(None)") ? "" : val;
+          setPillText(textEl, filterDraftState[field], "(None)");
+        }, filterDraftState[field] || "(None)");
+      });
     });
-  }
 
-  if (elements.btnApplyAllTxFilters) {
-    elements.btnApplyAllTxFilters.addEventListener("click", applyFilterModal);
-  }
-
-  if (elements.btnResetAllTxFilters) {
-    elements.btnResetAllTxFilters.addEventListener("click", resetAllTxFilters);
-  }
-
-  // Date pickers in Filter Modal
-  if (elements.btnFilterStartDate) {
-    elements.btnFilterStartDate.addEventListener("click", () => {
-      if (elements.filterStartDatePicker) {
-        if (elements.filterStartDatePicker.showPicker) {
-          elements.filterStartDatePicker.showPicker();
-        } else {
-          elements.filterStartDatePicker.click();
-        }
-      }
-    });
-  }
-
-  if (elements.filterStartDatePicker) {
-    elements.filterStartDatePicker.addEventListener("change", (e) => {
-      filterDraftState.startDate = e.target.value || "";
-      if (elements.filterStartDateText) {
-        elements.filterStartDateText.textContent = filterDraftState.startDate 
-          ? formatHumanDate(filterDraftState.startDate) 
-          : "Start Date";
-        elements.filterStartDateText.classList.toggle("placeholder", !filterDraftState.startDate);
-      }
-    });
-  }
-
-  if (elements.btnFilterEndDate) {
-    elements.btnFilterEndDate.addEventListener("click", () => {
-      if (elements.filterEndDatePicker) {
-        if (elements.filterEndDatePicker.showPicker) {
-          elements.filterEndDatePicker.showPicker();
-        } else {
-          elements.filterEndDatePicker.click();
-        }
-      }
-    });
-  }
-
-  if (elements.filterEndDatePicker) {
-    elements.filterEndDatePicker.addEventListener("change", (e) => {
-      filterDraftState.endDate = e.target.value || "";
-      if (elements.filterEndDateText) {
-        elements.filterEndDateText.textContent = filterDraftState.endDate 
-          ? formatHumanDate(filterDraftState.endDate) 
-          : "End Date";
-        elements.filterEndDateText.classList.toggle("placeholder", !filterDraftState.endDate);
-      }
-    });
-  }
-
-  // Amounts in Filter Modal
-  if (elements.filterMinAmount) {
-    elements.filterMinAmount.addEventListener("input", () => {
-      filterDraftState.minCents = parseAtmCents(elements.filterMinAmount.value);
-      elements.filterMinAmount.value = filterDraftState.minCents > 0 ? formatCentsWithCommas(filterDraftState.minCents) : "";
-    });
-  }
-
-  if (elements.filterMaxAmount) {
-    elements.filterMaxAmount.addEventListener("input", () => {
-      filterDraftState.maxCents = parseAtmCents(elements.filterMaxAmount.value);
-      elements.filterMaxAmount.value = filterDraftState.maxCents > 0 ? formatCentsWithCommas(filterDraftState.maxCents) : "";
-    });
-  }
-
-  // Category, From, To pickers in Filter Modal
-  if (elements.btnFilterCategory) {
-    elements.btnFilterCategory.addEventListener("click", () => {
-      openPicker("category", false, (val) => {
-        const choice = (val === "(None)" || !val) ? "" : val;
-        filterDraftState.category = choice;
-        if (elements.filterCatText) {
-          elements.filterCatText.textContent = choice || "(None)";
-          elements.filterCatText.classList.toggle("placeholder", !choice);
-        }
-      }, filterDraftState.category || "(None)");
-    });
-  }
-
-  if (elements.btnFilterFrom) {
-    elements.btnFilterFrom.addEventListener("click", () => {
-      openPicker("from", false, (val) => {
-        const choice = (val === "(None)" || !val) ? "" : val;
-        filterDraftState.from = choice;
-        if (elements.filterFromText) {
-          elements.filterFromText.textContent = choice || "(None)";
-          elements.filterFromText.classList.toggle("placeholder", !choice);
-        }
-      }, filterDraftState.from || "(None)");
-    });
-  }
-
-  if (elements.btnFilterTo) {
-    elements.btnFilterTo.addEventListener("click", () => {
-      openPicker("to", false, (val) => {
-        const choice = (val === "(None)" || !val) ? "" : val;
-        filterDraftState.to = choice;
-        if (elements.filterToText) {
-          elements.filterToText.textContent = choice || "(None)";
-          elements.filterToText.classList.toggle("placeholder", !choice);
-        }
-      }, filterDraftState.to || "(None)");
-    });
-  }
-
-  // Search input & clear button
-  if (elements.allTxSearchInput) {
-    elements.allTxSearchInput.addEventListener("input", () => {
+    elements.allTxSearchInput?.addEventListener("input", () => {
       const q = elements.allTxSearchInput.value;
-      if (elements.btnClearAllTxSearch) {
-        elements.btnClearAllTxSearch.style.display = q ? "block" : "none";
-      }
+      if (elements.btnClearAllTxSearch) elements.btnClearAllTxSearch.style.display = q ? "block" : "none";
       clearTimeout(searchDebounceTimer);
       searchDebounceTimer = setTimeout(() => {
         allTxFilterState.search = q;
         applyAllTxFiltersAndRender(true);
-      }, 150);
+      }, TIMINGS.SEARCH_DEBOUNCE_MS);
     });
-  }
-
-  if (elements.btnClearAllTxSearch) {
-    elements.btnClearAllTxSearch.addEventListener("click", () => {
-      elements.allTxSearchInput.value = "";
-      elements.btnClearAllTxSearch.style.display = "none";
+    elements.btnClearAllTxSearch?.addEventListener("click", () => {
+      if (elements.allTxSearchInput) elements.allTxSearchInput.value = "";
+      if (elements.btnClearAllTxSearch) elements.btnClearAllTxSearch.style.display = "none";
       allTxFilterState.search = "";
       applyAllTxFiltersAndRender(true);
     });
+
+    // Network & Visibility Lifecycle
+    window.addEventListener("online", () => {
+      updateStatus("online", state.sheetName ? `Connected: ${state.sheetName}` : "Online");
+      processOfflineQueue();
+    });
+    window.addEventListener("offline", () => {
+      const pending = getOfflineQueue().length;
+      updateStatus("", pending > 0 ? `Offline (${pending} pending)` : "Offline");
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && navigator.onLine) processOfflineQueue();
+    });
+    window.addEventListener("focus", () => {
+      if (navigator.onLine) processOfflineQueue();
+    });
   }
 
-  // Register Service Worker for PWA (Firefox / Chrome / Safari)
+  // Register Service Worker
   if ("serviceWorker" in navigator) {
     const registerSW = () => {
-      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
-        if (navigator.onLine) {
-          reg.update();
-        }
-      }).catch((err) => {
-        console.log("ServiceWorker registration skipped/failed:", err);
-      });
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+        .then((reg) => { if (navigator.onLine) reg.update(); })
+        .catch((err) => console.log("ServiceWorker registration skipped/failed:", err));
     };
-
-    if (document.readyState === "complete") {
-      registerSW();
-    } else {
-      window.addEventListener("load", registerSW);
-    }
+    if (document.readyState === "complete") registerSW();
+    else window.addEventListener("load", registerSW);
   }
 
-  // Init
+  // Boot Application
   initTheme();
   syncSystemBarColors();
   setDate(getFormattedDate(new Date()));
   updateAllButtons();
   updateDefaultButtons();
+  updateRoundUpSettingsUI();
   updateQueueUI();
   updateWheelVisibility();
   initWheelEvents();
+  bindEventListeners();
 
   if (state.scriptUrl) {
     if (navigator.onLine) {
       syncOptions(false);
       processOfflineQueue();
     } else {
-      const queue = getOfflineQueue();
-      updateStatus("", queue.length > 0 ? `Offline (${queue.length} pending)` : (state.sheetName ? `Offline (${state.sheetName})` : "Offline"));
+      const pending = getOfflineQueue().length;
+      updateStatus("", pending > 0 ? `Offline (${pending} pending)` : (state.sheetName ? `Offline (${state.sheetName})` : "Offline"));
     }
   } else {
     updateStatus("", "Tap ⚙ to connect sheet");

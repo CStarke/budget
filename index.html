@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=v113">
+  <link rel="stylesheet" href="style.css?v=v114">
 
   <!-- Theme Color Pre-render Script (Zero Flash) -->
   <script>
@@ -37,7 +37,7 @@
     <!-- Header -->
     <header class="app-header">
       <div class="brand">
-        <svg class="brand-icon" id="brandLogo" viewBox="0 0 512 512" width="38" height="38" role="button" title="Tap to refresh app" aria-label="Budget Logo">
+        <svg class="brand-icon" id="brandLogo" viewBox="0 0 512 512" width="38" height="38" role="button" tabindex="0" title="Tap to refresh app" aria-label="Budget Logo (tap to refresh app)">
           <defs>
             <clipPath id="circleClip">
               <circle cx="256" cy="256" r="250" />
@@ -50,25 +50,25 @@
         </svg>
         <div>
           <h1 class="brand-title">Budget</h1>
-          <div class="brand-status" id="brandStatus">
+          <div class="brand-status">
             <span class="status-dot" id="statusDot"></span>
             <span id="statusText">Checking connection...</span>
-            <button type="button" class="queue-badge" id="queueBadge" style="display: none;" title="Tap to sync pending transactions">
+            <button type="button" class="queue-badge is-hidden" id="queueBadge" title="Tap to sync pending transactions">
               <span id="queueCount">0</span> pending
             </button>
           </div>
         </div>
       </div>
       <div class="header-actions">
-        <button class="icon-btn" id="btnOpenBalances" aria-label="Account Balances" title="Account Balances">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button type="button" class="icon-btn" id="btnOpenBalances" aria-label="Account Balances" title="Account Balances">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/>
             <path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/>
             <path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>
           </svg>
         </button>
-        <button class="icon-btn" id="btnOpenSettings" aria-label="Settings" title="Settings">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button type="button" class="icon-btn" id="btnOpenSettings" aria-label="Settings" title="Settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
@@ -77,7 +77,7 @@
     </header>
 
     <!-- Main Entry Form -->
-    <main class="entry-form" id="entryForm">
+    <main class="entry-form">
       <!-- Amount Hero Input -->
       <div class="amount-card">
         <div class="amount-label">Dollar Amount</div>
@@ -89,6 +89,7 @@
             name="budget_amount"
             class="amount-input" 
             placeholder="0.00" 
+            aria-label="Dollar Amount"
             inputmode="numeric" 
             pattern="[0-9]*"
             autocomplete="off"
@@ -114,7 +115,7 @@
           <button type="button" class="date-pill active" id="btnDateToday">Today</button>
           <button type="button" class="date-pill" id="btnDateYesterday">Yesterday</button>
           <button type="button" class="date-pill" id="btnDateCustom">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
               <line x1="16" y1="2" x2="16" y2="6"></line>
               <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -122,7 +123,7 @@
             </svg>
             <span id="customDateLabel">Custom</span>
           </button>
-          <input type="date" id="datePicker" class="hidden-date-input">
+          <input type="date" id="datePicker" class="hidden-date-input" aria-label="Custom transaction date">
         </div>
       </section>
 
@@ -133,13 +134,14 @@
         </div>
         <div class="desc-split-container no-wheel" id="descSplitContainer">
           <!-- Left: Description Input Wrapper -->
-          <div class="desc-input-wrapper" id="descInputWrapper">
+          <div class="desc-input-wrapper">
             <input 
               type="text" 
               id="descInput" 
               name="budget_description"
               class="text-input" 
               placeholder="e.g. Supermarket run"
+              aria-label="Transaction Description"
               autocomplete="off"
               autocorrect="off"
               autocapitalize="sentences"
@@ -189,9 +191,9 @@
 
       <!-- Submit Button -->
       <div class="submit-container">
-        <button type="button" class="btn-round-up-toggle" id="btnRoundUpToggle" style="display: none;">$0.00 to Savings</button>
+        <button type="button" class="btn-round-up-toggle is-hidden" id="btnRoundUpToggle">$0.00 to Savings</button>
         <button type="button" class="btn-submit" id="btnSubmit">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
           <span id="btnSubmitText">Add Transaction</span>
@@ -217,11 +219,11 @@
     </div>
 
     <!-- Settings Modal -->
-    <div class="modal-overlay" id="settingsModal">
+    <div class="modal-overlay" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-sheet">
         <div class="modal-header">
-          <h2 class="modal-title">Settings</h2>
-          <button class="btn-close" id="btnCloseSettings">&times;</button>
+          <h2 class="modal-title" id="settingsModalTitle">Settings</h2>
+          <button type="button" class="btn-close" id="btnCloseSettings" aria-label="Close">&times;</button>
         </div>
 
         <div class="settings-field">
@@ -249,7 +251,7 @@
 
         <!-- Default Inputs Section -->
         <div class="settings-field">
-          <label class="settings-label" style="font-size: 14px; font-weight: 700; color: #ffffff; margin-bottom: 8px;">Set Default Inputs</label>
+          <div class="settings-label settings-section-title">Set Default Inputs</div>
           <div class="category-grid">
             <div class="category-col">
               <div class="category-label">Category</div>
@@ -273,9 +275,9 @@
         </div>
 
         <!-- Round Up Savings Section (Easter Egg) -->
-        <div class="settings-field" id="roundUpSettingsField" style="display: none;">
-          <label class="settings-label" style="font-size: 14px; font-weight: 700; color: #ffffff; margin-bottom: 8px;">Set Round Up Accounts</label>
-          <div class="category-grid" style="grid-template-columns: 1fr 1fr;">
+        <div class="settings-field is-hidden" id="roundUpSettingsField">
+          <div class="settings-label settings-section-title">Set Round Up Accounts</div>
+          <div class="category-grid">
             <div class="category-col">
               <div class="category-label">From</div>
               <button type="button" class="date-pill selector-pill" id="btnRoundUpFrom">
@@ -293,18 +295,18 @@
 
         <!-- Accent Color Theme Section -->
         <div class="settings-field">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <label class="settings-label" style="font-size: 14px; font-weight: 700; color: #ffffff; margin: 0;">Accent Color</label>
+          <div class="modal-space-between">
+            <div class="settings-label settings-section-title" style="margin: 0;">Accent Color</div>
             <span id="themeNameBadge" style="font-size: 12px; color: var(--accent-color); font-weight: 600;">Emerald</span>
           </div>
           <div class="theme-palette-grid" id="themePalette">
-            <button type="button" class="theme-swatch active" data-theme-id="emerald" data-theme-name="Emerald" style="--swatch-bg: #10b981;" title="Emerald (Default)"></button>
-            <button type="button" class="theme-swatch" data-theme-id="cyan" data-theme-name="Mint Cyan" style="--swatch-bg: #06b6d4;" title="Mint Cyan"></button>
-            <button type="button" class="theme-swatch" data-theme-id="blue" data-theme-name="Sapphire" style="--swatch-bg: #3b82f6;" title="Sapphire Blue"></button>
-            <button type="button" class="theme-swatch" data-theme-id="purple" data-theme-name="Royal Violet" style="--swatch-bg: #8b5cf6;" title="Royal Violet"></button>
-            <button type="button" class="theme-swatch" data-theme-id="magenta" data-theme-name="Magenta" style="--swatch-bg: #d946ef;" title="Magenta"></button>
-            <button type="button" class="theme-swatch" data-theme-id="rose" data-theme-name="Crimson Rose" style="--swatch-bg: #f43f5e;" title="Crimson Rose"></button>
-            <button type="button" class="theme-swatch" data-theme-id="amber" data-theme-name="Amber Gold" style="--swatch-bg: #f59e0b;" title="Amber Gold"></button>
+            <button type="button" class="theme-swatch active" data-theme-id="emerald" data-theme-name="Emerald" style="--swatch-bg: #10b981;" title="Emerald (Default)" aria-label="Emerald theme"></button>
+            <button type="button" class="theme-swatch" data-theme-id="cyan" data-theme-name="Mint Cyan" style="--swatch-bg: #06b6d4;" title="Mint Cyan" aria-label="Mint Cyan theme"></button>
+            <button type="button" class="theme-swatch" data-theme-id="blue" data-theme-name="Sapphire" style="--swatch-bg: #3b82f6;" title="Sapphire Blue" aria-label="Sapphire Blue theme"></button>
+            <button type="button" class="theme-swatch" data-theme-id="purple" data-theme-name="Royal Violet" style="--swatch-bg: #8b5cf6;" title="Royal Violet" aria-label="Royal Violet theme"></button>
+            <button type="button" class="theme-swatch" data-theme-id="magenta" data-theme-name="Magenta" style="--swatch-bg: #d946ef;" title="Magenta" aria-label="Magenta theme"></button>
+            <button type="button" class="theme-swatch" data-theme-id="rose" data-theme-name="Crimson Rose" style="--swatch-bg: #f43f5e;" title="Crimson Rose" aria-label="Crimson Rose theme"></button>
+            <button type="button" class="theme-swatch" data-theme-id="amber" data-theme-name="Amber Gold" style="--swatch-bg: #f59e0b;" title="Amber Gold" aria-label="Amber Gold theme"></button>
           </div>
         </div>
 
@@ -333,8 +335,8 @@
         </div>
 
         <button type="button" class="btn-save-settings" id="btnSaveSettings">Save &amp; Sync</button>
-        <button type="button" class="btn-sync-now btn-qf-settings" id="btnOpenQuickFillSettings">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button type="button" class="btn-qf-settings" id="btnOpenQuickFillSettings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"></circle>
             <polyline points="12 6 12 12 16 14"></polyline>
           </svg>
@@ -342,19 +344,19 @@
         </button>
 
         <div class="settings-version-footer">
-          <span class="settings-version-tag" id="settingsVersion">v93</span>
+          <span class="settings-version-tag" id="settingsVersion">v114</span>
         </div>
       </div>
     </div>
 
     <!-- Quick Fill Options Manager Bottom Sheet Modal -->
-    <div class="modal-overlay" id="quickFillSettingsModal">
+    <div class="modal-overlay" id="quickFillSettingsModal" role="dialog" aria-modal="true" aria-labelledby="quickFillModalTitle">
       <div class="modal-sheet">
         <div class="modal-header">
-          <h2 class="modal-title">Quick Fill Wheel</h2>
-          <div style="display: flex; gap: 8px; align-items: center;">
+          <h2 class="modal-title" id="quickFillModalTitle">Quick Fill Wheel</h2>
+          <div class="modal-header-group">
             <button type="button" class="btn-undo-header" id="btnAddQuickFillOption" style="padding: 6px 14px; font-size: 13px;">+ Add Option</button>
-            <button class="btn-close" id="btnCloseQuickFillSettings">&times;</button>
+            <button type="button" class="btn-close" id="btnCloseQuickFillSettings" aria-label="Close">&times;</button>
           </div>
         </div>
         <p class="settings-tip" style="margin-bottom: 12px;">
@@ -363,12 +365,12 @@
         <div class="qf-sortable-list" id="qfSortableList">
           <!-- Dynamically populated options list with drag handles -->
         </div>
-        <div class="qf-empty-hint" id="qfEmptyHint" style="display: none; text-align: center; padding: 28px 12px; color: var(--text-muted); font-size: 14px;">
+        <div class="qf-empty-hint is-hidden" id="qfEmptyHint">
           No quick fill options yet.<br>Tap <b>+ Add Option</b> above to create your first wheel preset.
         </div>
         <div class="qf-backup-actions">
           <button type="button" class="btn-qf-backup" id="btnExportPresets">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
@@ -376,7 +378,7 @@
             Export Presets
           </button>
           <button type="button" class="btn-qf-backup" id="btnImportPresets">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="17 8 12 3 7 8"></polyline>
               <line x1="12" y1="3" x2="12" y2="15"></line>
@@ -388,11 +390,11 @@
     </div>
 
     <!-- Import Presets Modal (Paste & Conflict Resolution) -->
-    <div class="modal-overlay" id="importPresetsModal" style="z-index: 1060;">
-      <div class="modal-sheet" style="max-height: 88vh; display: flex; flex-direction: column;">
+    <div class="modal-overlay" id="importPresetsModal" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+      <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="importModalTitle">Import Presets</h2>
-          <button class="btn-close" id="btnCloseImportPresets">&times;</button>
+          <button type="button" class="btn-close" id="btnCloseImportPresets" aria-label="Close">&times;</button>
         </div>
 
         <!-- View 1: Paste Trigger View -->
@@ -401,7 +403,7 @@
             Copy preset data on another device or from a backup, then tap below to paste.
           </p>
           <button type="button" class="btn-paste-clipboard" id="btnPasteClipboard">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
               <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
             </svg>
@@ -409,18 +411,18 @@
           </button>
 
           <!-- Hidden fallback textarea shown ONLY if clipboard access is denied by browser -->
-          <div id="importFallbackContainer" style="display: none; margin-top: 16px;">
+          <div id="importFallbackContainer" class="is-hidden" style="margin-top: 16px;">
             <p class="settings-tip" style="color: #f59e0b; margin-bottom: 8px;">
               Clipboard permission wasn't granted. Paste your preset text below:
             </p>
-            <textarea id="importFallbackTextarea" class="settings-input" rows="4" placeholder="Paste preset JSON..." style="resize: none; font-family: monospace; font-size: 12px;"></textarea>
+            <textarea id="importFallbackTextarea" class="settings-input import-fallback-textarea" rows="4" placeholder="Paste preset JSON..." aria-label="Paste preset JSON"></textarea>
             <button type="button" class="btn-save-settings" id="btnSubmitFallbackImport" style="margin-top: 10px;">Parse Pasted Data</button>
           </div>
         </div>
 
         <!-- View 2: Conflict Resolution View (Shown if 1+ imported presets have identical titles) -->
-        <div id="importConflictView" style="display: none; flex-direction: column; min-height: 0; flex: 1;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div id="importConflictView" class="import-conflict-view is-hidden">
+          <div class="modal-space-between" style="margin-bottom: 12px;">
             <span class="settings-tip" id="conflictSummaryText" style="margin: 0; font-size: 13px;">
               Review matching presets below:
             </span>
@@ -442,14 +444,14 @@
     </div>
 
     <!-- Add/Edit Quick Fill Option & Transaction Editor Dialog Modal -->
-    <div class="modal-overlay" id="transactionEditorModal" style="z-index: 1050;">
-      <div class="modal-sheet" style="max-height: 90vh;">
+    <div class="modal-overlay" id="transactionEditorModal" role="dialog" aria-modal="true" aria-labelledby="qfEditorTitle">
+      <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="qfEditorTitle">Add Quick Fill Option</h2>
-          <button class="btn-close" id="btnCloseQuickFillEditor">&times;</button>
+          <button type="button" class="btn-close" id="btnCloseQuickFillEditor" aria-label="Close">&times;</button>
         </div>
 
-        <div style="display: flex; gap: 10px; width: 100%; align-items: flex-start; margin-bottom: 18px;">
+        <div class="modal-flex-row" style="align-items: flex-start; margin-bottom: 18px;">
           <!-- Description: Left 2/3 -->
           <div style="flex: 2; min-width: 0;">
             <label class="settings-label" for="qfTitleInput">Description</label>
@@ -462,23 +464,27 @@
               autocorrect="off"
               autocapitalize="sentences"
               spellcheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-bwignore="true"
+              data-dashlane-ignore="true"
               data-form-type="other"
             >
           </div>
 
           <!-- Dollar Amount: Right 1/3, right justified -->
-          <div style="flex: 1; min-width: 0;">
+          <div class="modal-flex-col">
             <label class="settings-label" for="qfAmountInput" style="text-align: right;">Amount</label>
-            <div style="position: relative; display: flex; align-items: center;">
-              <span style="position: absolute; left: 12px; color: var(--accent-emerald); font-weight: 700; font-size: 15px;">$</span>
+            <div class="modal-amount-wrapper">
+              <span class="modal-amount-symbol" style="font-size: 15px;">$</span>
               <input 
                 type="text" 
                 id="qfAmountInput" 
-                class="settings-input" 
+                class="settings-input modal-amount-input" 
                 placeholder="0.00" 
                 inputmode="numeric" 
                 pattern="[0-9]*"
-                style="padding-left: 24px; padding-right: 12px; text-align: right;"
+                style="padding-right: 12px;"
                 autocomplete="off"
                 autocorrect="off"
                 autocapitalize="off"
@@ -494,11 +500,11 @@
         </div>
 
         <!-- Date Row (Visible only when editing a transaction) -->
-        <div class="settings-field" id="qfDateField" style="display: none;">
-          <label class="settings-label" for="btnQfDate">Date</label>
-          <div style="position: relative; width: 100%;">
-            <button type="button" class="date-pill selector-pill" id="btnQfDate" style="width: 100%; justify-content: flex-start; padding: 12px 14px;">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 8px; color: var(--accent-emerald);">
+        <div class="settings-field is-hidden" id="qfDateField">
+          <div class="settings-label">Date</div>
+          <div class="modal-date-wrap">
+            <button type="button" class="date-pill selector-pill modal-date-btn" id="btnQfDate" style="padding: 12px 14px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="modal-date-icon" style="margin-right: 8px;" aria-hidden="true">
                 <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                 <line x1="16" y1="2" x2="16" y2="6"></line>
                 <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -506,12 +512,12 @@
               </svg>
               <span class="pill-text" id="qfDateText">Today</span>
             </button>
-            <input type="date" id="qfDatePicker" class="hidden-date-input">
+            <input type="date" id="qfDatePicker" class="hidden-date-input" aria-label="Transaction date">
           </div>
         </div>
 
         <div class="settings-field">
-          <label class="settings-label" id="qfCategoryHeaderLabel" style="font-size: 14px; font-weight: 700; color: #ffffff; margin-bottom: 8px;">Autofill Values</label>
+          <div class="settings-label settings-section-title" id="qfCategoryHeaderLabel">Autofill Values</div>
           <div class="category-grid">
             <div class="category-col">
               <div class="category-label">Category</div>
@@ -535,41 +541,41 @@
         </div>
 
         <!-- Skip from Calculations Toggle (Visible only when editing a transaction) -->
-        <div class="settings-toggle-row" id="qfSkipRow" style="display: none; margin-top: 16px; margin-bottom: 4px; padding: 4px 0;">
+        <div class="settings-toggle-row is-hidden" id="qfSkipRow" style="margin-top: 16px; margin-bottom: 4px;">
           <div class="settings-toggle-info">
             <span class="settings-toggle-title">Skip from Calculations</span>
             <span class="settings-toggle-desc">Exclude from running balances (Column "X")</span>
           </div>
-          <label class="toggle-switch">
+          <label class="toggle-switch" for="qfSkipToggle">
             <input type="checkbox" id="qfSkipToggle">
             <span class="toggle-slider"></span>
           </label>
         </div>
 
-        <div style="display: flex; gap: 8px; margin-top: 20px;">
+        <div class="modal-action-row">
           <button type="button" class="btn-save-settings" id="btnSaveQuickFillOption" style="flex: 1; margin: 0;">Save Option</button>
-          <button type="button" class="btn-delete-option" id="btnDeleteQuickFillOption" style="display: none;">Delete</button>
+          <button type="button" class="btn-delete-option is-hidden" id="btnDeleteQuickFillOption">Delete</button>
         </div>
       </div>
     </div>
 
     <!-- Account Balances Modal Bottom Sheet -->
-    <div class="modal-overlay" id="balancesModal">
+    <div class="modal-overlay" id="balancesModal" role="dialog" aria-modal="true" aria-labelledby="balancesModalTitle">
       <div class="modal-sheet">
         <div class="modal-header">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <h2 class="modal-title">Account Balances</h2>
-            <button class="btn-refresh-recent" id="btnRefreshBalances" title="Refresh from Sheet" aria-label="Refresh from Sheet">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <div class="modal-header-group">
+            <h2 class="modal-title" id="balancesModalTitle">Account Balances</h2>
+            <button type="button" class="btn-refresh-recent" id="btnRefreshBalances" title="Refresh from Sheet" aria-label="Refresh from Sheet">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"/>
               </svg>
             </button>
           </div>
-          <button class="btn-close" id="btnCloseBalances" aria-label="Close">&times;</button>
+          <button type="button" class="btn-close" id="btnCloseBalances" aria-label="Close">&times;</button>
         </div>
 
         <!-- Hero Net Worth Card -->
-        <div id="balancesHeroContainer" class="balances-hero-card" style="display: none;">
+        <div id="balancesHeroContainer" class="balances-hero-card is-hidden">
           <div class="balances-hero-label">Total Net Worth</div>
           <div class="balances-hero-amount" id="balancesHeroAmount">$0.00</div>
           <div class="balances-hero-sub" id="balancesHeroSub">As of latest transaction</div>
@@ -588,18 +594,18 @@
     </div>
 
     <!-- Recent Transactions Modal Bottom Sheet -->
-    <div class="modal-overlay" id="recentModal">
+    <div class="modal-overlay" id="recentModal" role="dialog" aria-modal="true" aria-labelledby="recentModalTitle">
       <div class="modal-sheet">
         <div class="modal-header">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <h2 class="modal-title">Recent Transactions</h2>
-            <button class="btn-refresh-recent" id="btnRefreshRecent" title="Refresh from Sheet" aria-label="Refresh from Sheet">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <div class="modal-header-group">
+            <h2 class="modal-title" id="recentModalTitle">Recent Transactions</h2>
+            <button type="button" class="btn-refresh-recent" id="btnRefreshRecent" title="Refresh from Sheet" aria-label="Refresh from Sheet">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"/>
               </svg>
             </button>
           </div>
-          <button class="btn-undo-header" id="btnUndoRecent">Undo Last Transaction</button>
+          <button type="button" class="btn-undo-header" id="btnUndoRecent">Undo Last Transaction</button>
         </div>
         <div class="recent-list" id="recentList">
           <!-- Rendered dynamically -->
@@ -613,17 +619,17 @@
     </div>
 
     <!-- Full-Screen All Transactions Modal Page -->
-    <div class="modal-overlay full-screen-overlay" id="allTransactionsModal">
+    <div class="modal-overlay full-screen-overlay" id="allTransactionsModal" role="dialog" aria-modal="true" aria-labelledby="allTxModalTitle">
       <div class="modal-sheet full-screen-sheet">
         <!-- Header -->
         <div class="all-tx-header">
           <button type="button" class="btn-close btn-all-back" id="btnBackToRecent" title="Back" aria-label="Back">&lsaquo;</button>
           <div class="all-tx-title-group">
-            <h2 class="modal-title">All Transactions</h2>
+            <h2 class="modal-title" id="allTxModalTitle">All Transactions</h2>
             <span id="allTxCountBadge" class="all-tx-badge">0</span>
           </div>
           <button type="button" class="btn-refresh-recent" id="btnRefreshAllTx" title="Refresh from Sheet" aria-label="Refresh All from Sheet">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"/>
             </svg>
           </button>
@@ -632,7 +638,7 @@
         <!-- Search & Filter Row -->
         <div class="all-tx-search-row">
           <div class="all-tx-search-container">
-            <svg class="all-tx-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="all-tx-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
@@ -641,15 +647,21 @@
               id="allTxSearchInput" 
               class="all-tx-search-input" 
               placeholder="Search description, category, date..." 
+              aria-label="Search transactions"
               autocomplete="off"
               autocorrect="off"
               autocapitalize="off"
               spellcheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-bwignore="true"
+              data-dashlane-ignore="true"
+              data-form-type="other"
             >
-            <button type="button" id="btnClearAllTxSearch" class="btn-clear-search" style="display: none;">&times;</button>
+            <button type="button" id="btnClearAllTxSearch" class="btn-clear-search is-hidden" aria-label="Clear search">&times;</button>
           </div>
           <button type="button" id="btnOpenAllTxFilter" class="btn-all-tx-filter" title="Filter Transactions" aria-label="Filter Transactions">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
             </svg>
           </button>
@@ -664,23 +676,23 @@
     </div>
 
     <!-- All Transactions Filter Bottom Sheet Modal -->
-    <div class="modal-overlay" id="allTxFilterModal">
-      <div class="modal-sheet" style="max-height: 90vh;">
+    <div class="modal-overlay" id="allTxFilterModal" role="dialog" aria-modal="true" aria-labelledby="allTxFilterTitle">
+      <div class="modal-sheet">
         <div class="modal-header">
-          <h2 class="modal-title">Filter Transactions</h2>
-          <button type="button" class="btn-close" id="btnCloseAllTxFilter">&times;</button>
+          <h2 class="modal-title" id="allTxFilterTitle">Filter Transactions</h2>
+          <button type="button" class="btn-close" id="btnCloseAllTxFilter" aria-label="Close">&times;</button>
         </div>
 
         <!-- Date Range -->
         <div class="settings-field" style="margin-top: 4px;">
-          <label class="settings-label" style="font-size: 13.5px; font-weight: 700; color: #ffffff; margin-bottom: 8px;">Date Range</label>
-          <div style="display: flex; gap: 10px; width: 100%;">
+          <div class="settings-label settings-section-title settings-section-title--compact">Date Range</div>
+          <div class="modal-flex-row">
             <!-- Start Date -->
-            <div style="flex: 1; min-width: 0;">
+            <div class="modal-flex-col">
               <div class="category-label" style="margin-bottom: 4px;">From Date</div>
-              <div style="position: relative; width: 100%;">
-                <button type="button" class="date-pill selector-pill" id="btnFilterStartDate" style="width: 100%; justify-content: flex-start; padding: 11px 12px;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px; color: var(--accent-emerald); flex-shrink: 0;">
+              <div class="modal-date-wrap">
+                <button type="button" class="date-pill selector-pill modal-date-btn" id="btnFilterStartDate">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="modal-date-icon" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                     <line x1="16" y1="2" x2="16" y2="6"></line>
                     <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -688,15 +700,15 @@
                   </svg>
                   <span class="pill-text placeholder" id="filterStartDateText">Start Date</span>
                 </button>
-                <input type="date" id="filterStartDatePicker" class="hidden-date-input">
+                <input type="date" id="filterStartDatePicker" class="hidden-date-input" aria-label="Filter start date">
               </div>
             </div>
             <!-- End Date -->
-            <div style="flex: 1; min-width: 0;">
+            <div class="modal-flex-col">
               <div class="category-label" style="margin-bottom: 4px;">To Date</div>
-              <div style="position: relative; width: 100%;">
-                <button type="button" class="date-pill selector-pill" id="btnFilterEndDate" style="width: 100%; justify-content: flex-start; padding: 11px 12px;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px; color: var(--accent-emerald); flex-shrink: 0;">
+              <div class="modal-date-wrap">
+                <button type="button" class="date-pill selector-pill modal-date-btn" id="btnFilterEndDate">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="modal-date-icon" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                     <line x1="16" y1="2" x2="16" y2="6"></line>
                     <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -704,7 +716,7 @@
                   </svg>
                   <span class="pill-text placeholder" id="filterEndDateText">End Date</span>
                 </button>
-                <input type="date" id="filterEndDatePicker" class="hidden-date-input">
+                <input type="date" id="filterEndDatePicker" class="hidden-date-input" aria-label="Filter end date">
               </div>
             </div>
           </div>
@@ -712,45 +724,55 @@
 
         <!-- Dollar Amount Range -->
         <div class="settings-field" style="margin-top: 14px;">
-          <label class="settings-label" style="font-size: 13.5px; font-weight: 700; color: #ffffff; margin-bottom: 8px;">Dollar Amount Range</label>
-          <div style="display: flex; gap: 10px; width: 100%;">
+          <div class="settings-label settings-section-title settings-section-title--compact">Dollar Amount Range</div>
+          <div class="modal-flex-row">
             <!-- Min Amount -->
-            <div style="flex: 1; min-width: 0;">
+            <div class="modal-flex-col">
               <div class="category-label" style="margin-bottom: 4px;">Min Amount</div>
-              <div style="position: relative; display: flex; align-items: center;">
-                <span style="position: absolute; left: 12px; color: var(--accent-emerald); font-weight: 700; font-size: 14px;">$</span>
+              <div class="modal-amount-wrapper">
+                <span class="modal-amount-symbol">$</span>
                 <input 
                   type="text" 
                   id="filterMinAmount" 
-                  class="settings-input" 
+                  class="settings-input modal-amount-input" 
                   placeholder="0.00" 
+                  aria-label="Minimum dollar amount"
                   inputmode="numeric" 
                   pattern="[0-9]*"
-                  style="padding-left: 24px; padding-right: 10px; text-align: right;"
                   autocomplete="off"
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-dashlane-ignore="true"
+                  data-form-type="other"
                 >
               </div>
             </div>
             <!-- Max Amount -->
-            <div style="flex: 1; min-width: 0;">
+            <div class="modal-flex-col">
               <div class="category-label" style="margin-bottom: 4px;">Max Amount</div>
-              <div style="position: relative; display: flex; align-items: center;">
-                <span style="position: absolute; left: 12px; color: var(--accent-emerald); font-weight: 700; font-size: 14px;">$</span>
+              <div class="modal-amount-wrapper">
+                <span class="modal-amount-symbol">$</span>
                 <input 
                   type="text" 
                   id="filterMaxAmount" 
-                  class="settings-input" 
+                  class="settings-input modal-amount-input" 
                   placeholder="0.00" 
+                  aria-label="Maximum dollar amount"
                   inputmode="numeric" 
                   pattern="[0-9]*"
-                  style="padding-left: 24px; padding-right: 10px; text-align: right;"
                   autocomplete="off"
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-dashlane-ignore="true"
+                  data-form-type="other"
                 >
               </div>
             </div>
@@ -759,7 +781,7 @@
 
         <!-- Category & Accounts (Matching Quickfill Editor) -->
         <div class="settings-field" style="margin-top: 14px;">
-          <label class="settings-label" style="font-size: 13.5px; font-weight: 700; color: #ffffff; margin-bottom: 8px;">Category & Accounts</label>
+          <div class="settings-label settings-section-title settings-section-title--compact">Category &amp; Accounts</div>
           <div class="category-grid">
             <div class="category-col">
               <div class="category-label">Category</div>
@@ -783,14 +805,14 @@
         </div>
 
         <!-- Action Buttons -->
-        <div style="display: flex; gap: 8px; margin-top: 22px;">
+        <div class="modal-action-row" style="margin-top: 22px;">
           <button type="button" class="btn-save-settings" id="btnApplyAllTxFilters" style="flex: 2; margin: 0;">Apply Filters</button>
-          <button type="button" class="btn-delete-option" id="btnResetAllTxFilters" style="flex: 1; margin: 0; background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border-color);">Reset</button>
+          <button type="button" class="btn-delete-option btn-filter-reset" id="btnResetAllTxFilters">Reset</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=v113"></script>
+  <script src="app.js?v=v114"></script>
 </body>
 </html>

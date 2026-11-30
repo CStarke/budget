@@ -81,9 +81,8 @@ Follow these steps to get your sheet connected to the mobile app:
 1. On your phone's browser, go to: [https://cstarke.github.io/budget/](https://cstarke.github.io/budget/)
 2. Tap the **Settings** icon (gear in the top right).
 3. Paste your copied **Web App URL** into the Web App URL box.
-4. Tap **Save & Connect**. The status dot will turn green once it connects.
-5. Tap **Sync Dropdown Chips Now** to pull your categories and accounts straight from your sheet.
-6. *(Optional)* Pick your default **Category**, **From Account**, and **To Account** so new entries open with your most frequent choices already selected.
+4. Tap **Save & Sync**. The status dot will turn green and sync your dropdown categories and accounts straight from your sheet.
+5. *(Optional)* Pick your default **Category**, **From Account**, and **To Account** so new entries open with your most frequent choices already selected.
 
 ---
 
@@ -112,7 +111,7 @@ These columns store your actual transactions: Date (A), Description (B), Categor
   - **Do not add cell borders**: The script clears borders in Columns A through F whenever it logs or updates entries to fix a cell formatting bug. Any borders you add to Columns A-F will be removed on the next write.
   - **Do not delete rows using right-click "Delete row" in Google Sheets**: Deleting an entire sheet row shifts everything up and breaks the running balance formulas in Columns G through L below it (turning them into `#REF!` errors). If you want to delete a transaction manually in the sheet, clear the contents of cells A-F instead of deleting the row, or delete the transaction from the mobile app's Recent Transactions screen.
   - **Do not insert blank rows between transactions**: The script finds the next open row based on Column A. Leaving empty rows in the middle can mess up sorting and row detection.
-  - **Do not rename or rearrange Row 1 headers**: The script looks specifically for `Date`, `Description`, `Category`, `From`, `To`, and `Amount` in Columns A through F.
+  - **Do not rename or rearrange Columns A through F**: The script reads and writes these columns in fixed positional order (`Date`, `Description`, `Category`, `From`, `To`, `Amount`).
 
 #### Columns G through L: Running Balances and Net Worth
 These columns calculate your running account balances (Checking, Savings, Venmo, Cash, Credit Card, and Total Net Worth).
@@ -140,14 +139,14 @@ Your mobile app dropdown options come from the native table titled **`CategoryTo
 - **What you should NOT do**:
   - Do not change the table name from `CategoryToFrom`.
   - Do not rename the column headers `Category`, `From`, or `To` inside the table.
-  - Do not put options below summary rows like "Total spent", since the script stops reading there.
-- **Updating your phone**: After editing `CategoryToFrom`, tap the brand logo in the top-left of the mobile app, or go to **Settings > Sync Dropdown Chips Now**.
+  - Summary rows labeled `"Total spent"` are skipped automatically; avoid mixing extra non-option text into those columns.
+- **Updating your phone**: After editing `CategoryToFrom`, tap the brand logo in the top-left of the mobile app, or open **Settings** and tap **Save & Sync**.
 
 ---
 
 ### 3. Mobile App Customizations
 
-- **Quick Fill Wheel**: Tap the star or edit icon to make, edit, or reorder presets for common purchases. You can export and import your presets as text in Settings to move them between devices.
+- **Quick Fill Wheel**: Open **Settings > Quick Fill Settings** to make, edit, or reorder presets for common purchases. You can export and import your presets as text to move them between devices.
 - **Default Selections**: In Settings, pick your most common Category, From, and To selections so you usually only have to type the amount.
 - **Themes & Haptics**: Pick an accent color theme and turn vibration feedback on or off.
 
@@ -174,7 +173,7 @@ If an update is made to `Code.gs`:
   - Make sure the URL pasted in Settings ends with `/exec` (not `/edit` or `/dev`).
   - In Apps Script, check **Deploy > Manage deployments** and make sure **Who has access** is set to **Anyone**.
 - **Dropdown chips don't match the sheet**:
-  - Tap the brand logo in the top-left header or tap **Sync Dropdown Chips Now** in Settings.
+  - Tap the brand logo in the top-left header or tap **Save & Sync** in Settings.
   - Make sure your categories and accounts are inside the table named `CategoryToFrom` on the `Category` tab.
 - **Running balances show `#REF!`**:
   - Usually happens if a sheet row was deleted instead of cleared. To fix, click the formula cell in the row right above the error, and drag the small blue corner handle down over the broken rows.
@@ -192,9 +191,14 @@ budget/
 ├── app.js                      # Core app logic, offline sync & API client
 ├── sw.js                       # Service worker for offline caching
 ├── manifest.json               # Web App Manifest
+├── VERSION                     # Current release version number
+├── bump.js                     # Version bump utility for assets & cache
 ├── icons/                      # App icons & SVGs
 │   ├── icon.svg                # PWA app icon
-│   └── brand-logo.svg          # Frameless header logo
+│   └── brand-logo.svg          # Legacy standalone logo asset
+├── .github/workflows/
+│   └── deploy.yml              # GitHub Pages deployment workflow
 └── google-apps-script/
-    └── Code.gs                 # Google Apps Script backend source code
+    ├── Code.gs                 # Google Apps Script backend source code
+    └── appsscript.json         # Apps Script project manifest
 ```

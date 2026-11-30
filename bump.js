@@ -1,8 +1,8 @@
 /**
  * Version Bump Utility
  * Usage:
- *   node bump          (auto-increments, e.g. 102 -> 103)
- *   node bump 105      (sets explicit version, e.g. 105)
+ *   node bump          (auto-increments VERSION, e.g. 113 -> 114)
+ *   node bump 114      (sets explicit version, e.g. 114 or v114)
  */
 
 const fs = require("fs");
@@ -17,57 +17,104 @@ const indexHtmlFile = path.join(rootDir, "index.html");
 let currentVersionNum = 100;
 if (fs.existsSync(versionFile)) {
   const raw = fs.readFileSync(versionFile, "utf8").trim();
-  const parsed = parseInt(raw, 10);
-  if (!isNaN(parsed)) currentVersionNum = parsed;
+  if (/^[1-9]\d*$/.test(raw)) {
+    currentVersionNum = parseInt(raw, 10);
+  } else if (raw) {
+    console.warn(`Warning: unexpected VERSION contents "${raw}", defaulting to ${currentVersionNum}`);
+  }
 }
 
 let nextVersionNum;
 const arg = process.argv[2];
-if (arg) {
-  const parsedArg = parseInt(arg.replace(/^v/i, ""), 10);
-  if (isNaN(parsedArg)) {
-    console.error("Invalid version argument. Provide an integer like 103 or v103.");
+if (arg !== undefined) {
+  const trimmed = String(arg).trim();
+  if (!/^v?[1-9]\d*$/i.test(trimmed)) {
+    console.error(`Invalid version argument "${arg}". Provide a positive integer like 114 or v114.`);
     process.exit(1);
   }
-  nextVersionNum = parsedArg;
+  nextVersionNum = parseInt(trimmed.replace(/^v/i, ""), 10);
 } else {
   nextVersionNum = currentVersionNum + 1;
 }
 
 const versionTag = "v" + nextVersionNum;
 
-// 1. Write VERSION file if changed
-if (nextVersionNum !== currentVersionNum || !fs.existsSync(versionFile)) {
-  try {
-    fs.writeFileSync(versionFile, String(nextVersionNum) + "\n");
-  } catch (e) {
-    // In restricted environments where VERSION is read-only, continue to update assets
+function replaceVerified(filePath, replacements) {
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`Required file not found: ${filePath}`);
   }
+  let content = fs.readFileSync(filePath, "utf8");
+  for (const { pattern, replaceWith, label } of replacements) {
+    if (!pattern.test(content)) {
+      throw new Error(`Pattern for ${label} not found in ${path.basename(filePath)}`);
+    }
+    // Reset lastIndex when using global regexes after .test()
+    pattern.lastIndex = 0;
+    content = content.replace(pattern, replaceWith);
+  }
+  fs.writeFileSync(filePath, content, "utf8");
 }
 
-// 2. Update app.js
-if (fs.existsSync(appJsFile)) {
-  let app = fs.readFileSync(appJsFile, "utf8");
-  app = app.replace(/const APP_VERSION = ".*?";/, `const APP_VERSION = "${versionTag}";`);
-  fs.writeFileSync(appJsFile, app);
-}
+try {
+  if (nextVersionNum !== currentVersionNum || !fs.existsSync(versionFile)) {
+    try {
+      fs.writeFileSync(versionFile, String(nextVersionNum) + "\n", "utf8");
+    } catch (e) {
+      console.warn(`Warning: could not update VERSION file (${e.message})`);
+    }
+  }
 
-// 3. Update sw.js
-if (fs.existsSync(swJsFile)) {
-  let sw = fs.readFileSync(swJsFile, "utf8");
-  sw = sw.replace(/const CACHE_NAME = ".*?";/, `const CACHE_NAME = "budget-app-${versionTag}";`);
-  sw = sw.replace(/(\.\/style\.css\?v=)[^"'\s]+/, `$1${versionTag}`);
-  sw = sw.replace(/(\.\/app\.js\?v=)[^"'\s]+/, `$1${versionTag}`);
-  sw = sw.replace(/Service Worker for "Budget" PWA \(v\d+\)/, `Service Worker for "Budget" PWA (${versionTag})`);
-  fs.writeFileSync(swJsFile, sw);
-}
+  replaceVerified(appJsFile, [
+    {
+      label: "APP_VERSION",
+      pattern: /const APP_VERSION = ".*?";/,
+      replaceWith: `const APP_VERSION = "${versionTag}";`
+    }
+  ]);
 
-// 4. Update index.html
-if (fs.existsSync(indexHtmlFile)) {
-  let html = fs.readFileSync(indexHtmlFile, "utf8");
-  html = html.replace(/(style\.css\?v=)[^"'\s]+/, `$1${versionTag}`);
-  html = html.replace(/(app\.js\?v=)[^"'\s]+/, `$1${versionTag}`);
-  fs.writeFileSync(indexHtmlFile, html);
-}
+  replaceVerified(swJsFile, [
+    {
+      label: "CACHE_NAME",
+      pattern: /const CACHE_NAME = ".*?";/,
+      replaceWith: `const CACHE_NAME = "budget-app-${versionTag}";`
+    },
+    {
+      label: "style.css query param",
+      pattern: /(\.\/style\.css\?v=)[^"'\s]+/g,
+      replaceWith: `$1${versionTag}`
+    },
+    {
+      label: "app.js query param",
+      pattern: /(\.\/app\.js\?v=)[^"'\s]+/g,
+      replaceWith: `$1${versionTag}`
+    },
+    {
+      label: "sw.js header comment",
+      pattern: /Service Worker for "Budget" PWA \(v\d+\)/g,
+      replaceWith: `Service Worker for "Budget" PWA (${versionTag})`
+    }
+  ]);
 
-console.log(`Successfully bumped to version ${versionTag} (${nextVersionNum})`);
+  replaceVerified(indexHtmlFile, [
+    {
+      label: "style.css link version",
+      pattern: /(style\.css\?v=)[^"'\s]+/g,
+      replaceWith: `$1${versionTag}`
+    },
+    {
+      label: "app.js script version",
+      pattern: /(app\.js\?v=)[^"'\s]+/g,
+      replaceWith: `$1${versionTag}`
+    },
+    {
+      label: "settingsVersion tag",
+      pattern: /(<span[^>]*id="settingsVersion"[^>]*>)v\d+(<\/span>)/,
+      replaceWith: `$1${versionTag}$2`
+    }
+  ]);
+
+  console.log(`Successfully bumped to version ${versionTag} (${nextVersionNum})`);
+} catch (err) {
+  console.error(`Version bump failed: ${err.message}`);
+  process.exit(1);
+}
