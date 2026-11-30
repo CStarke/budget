@@ -5,50 +5,61 @@ A lightweight mobile web app for logging budget transactions directly into your 
 - **Live Web App**: [https://cstarke.github.io/budget/](https://cstarke.github.io/budget/)
 - **Template Google Sheet**: [Open Template Sheet](https://docs.google.com/spreadsheets/d/1Lc_h2783X5wQ55_hJs01Z-EAmZ9p2if0uVGjQfGlqG0/edit?usp=sharing)
 
----
+> **New here?** Jump straight to Section 3 — [**Step-by-Step Setup Guide**](#3-step-by-step-setup-guide) — to copy the template Google Sheet and connect your phone in a few minutes.
 
-## What It Does
+## Contents
 
-Budget is built for quick, simple expense logging on your phone:
-
-- **Quick Mobile Logging**: Made for one-handed entry with a numeric keypad, quick date toggles (Today, Yesterday, or Custom), and category chips.
-- **Quick Fill Wheel**: Spin through frequent purchases to auto-fill saved amounts, categories, and account tags.
-- **Recent Transactions & Editing**: Pulls your recent entries right from your sheet. You can view, edit, or delete any recent transaction directly from your phone.
-- **Offline Support**: If you don't have cell service or Wi-Fi, transactions are saved locally on your phone and automatically sent to your sheet once you're back online.
-- **Continuous Ledger**: All transactions live in a single unified ledger tab (`Transactions`) across all years, keeping formulas simple and changes synchronized in one place.
-
----
-
-## How It Works
-
-- **The Mobile App**: A web app you open on your phone's browser (and can add to your home screen). It gives you a clean keypad to enter transactions and saves your dropdown choices locally so it works even offline.
-- **The Google Apps Script**: A small script attached to your spreadsheet that acts as the bridge. It receives entries from your phone and writes them into the right spot on your sheet.
-- **Your Google Sheet**: Where all your transactions actually live, running your balances and totals.
+1. [What It Does](#1-what-it-does)
+2. [How From and To Accounts Work](#2-how-from-and-to-accounts-work)
+3. [Step-by-Step Setup Guide](#3-step-by-step-setup-guide)
+4. [Using the App](#4-using-the-app)
+5. [Customizing Your Google Sheet](#5-customizing-your-google-sheet)
+6. [App Settings and Features](#6-app-settings-and-features)
+7. [Updating the Google Apps Script](#7-updating-the-google-apps-script)
+8. [Troubleshooting](#8-troubleshooting)
+9. [Repository Structure](#9-repository-structure)
 
 ---
 
-## How From and To Accounts Work
+## 1. What It Does
 
-Every transaction in Budget is tracked as money moving from a source (**From**) to a destination (**To**). This single concept handles spending, income, and transfers:
+Budget is built for fast, one-handed expense logging on your phone:
+
+- **Quick Mobile Entry**: ATM-style dollar keypad, quick date pills (**Today**, **Yesterday**, **Custom**), and full-screen radial chip pickers.
+- **3D Quick Fill Wheel**: Flick through saved presets to auto-fill description, dollar amount, category, and accounts in one motion.
+- **Live Account Balances**: View **Total Net Worth** and per-account running balances synced directly from your Google Sheet.
+- **Recent & All Transactions**: View recent entries, browse your entire multi-year history, search across all fields, filter by date/amount/accounts, and edit, skip, or delete transactions from your phone.
+- **Offline-First Sync**: New transactions, edits, and deletions are saved locally when you have no signal and batch-sync automatically when you reconnect.
+- **Continuous Single-Tab Ledger**: All transactions live on a single unified `Transactions` tab across all years, keeping formulas simple and edits synchronized in one place.
+
+---
+
+## 2. How From and To Accounts Work
+
+Every transaction in Budget is tracked as money moving from a source (**From**) to a destination (**To**). This single concept covers spending, income, and transfers:
 
 - **Spending (Expenses)**:
   - **From**: The account you paid with (e.g., `Checking`, `Credit Card`, `Cash`).
   - **To**: `Spending`.
-  - Money leaves your account and counts toward your spending. In the app's recent transactions list, this shows up in **Red**.
+  - Money leaves your account and counts toward your spending. Shown in **Red**.
 - **Income**:
   - **From**: `Income`.
   - **To**: The account where the money was deposited (e.g., `Checking`, `Savings`).
-  - Money enters your account and increases your balance. In the app, this shows up in **Green**.
+  - Money enters your account and increases your balance. Shown in **Green**.
 - **Transfers (Between Accounts)**:
   - **From**: The sending account (e.g., `Checking`).
   - **To**: The receiving account (e.g., `Savings`, `Credit Card`, `Venmo`).
-  - Money shifts between your accounts without changing your overall net worth. In the app, this shows up in **Yellow**.
+  - Money moves between accounts without changing your total net worth. Shown in **Yellow**.
+
+### Built-In Account Guardrails
+- **Auto-Swap**: Selecting an account that is already chosen in the opposite field (**From** vs. **To**) automatically swaps them instead of creating an invalid `Checking → Checking` entry.
+- **Income/Spending Protection**: `Income → Spending` is prevented automatically when picking accounts or submitting.
 
 ---
 
-## Step-by-Step Setup Guide
+## 3. Step-by-Step Setup Guide
 
-Follow these steps to get your sheet connected to the mobile app:
+Follow these steps to copy the sheet and connect it to the mobile app:
 
 ### Step 1: Copy the Google Sheet Template
 
@@ -56,149 +67,195 @@ Follow these steps to get your sheet connected to the mobile app:
 2. Click **File > Make a copy** to save your own copy to your Google Drive.
 3. The backend script is already attached inside your copied sheet.
 
----
-
 ### Step 2: Deploy the Google Apps Script Web App
 
 1. In your copied Google Sheet, open **Extensions > Apps Script**.
 2. Click the blue **Deploy** button in the top right and select **New deployment**.
-3. In the deployment window, click the gear icon (next to *Select type*) and pick **Web app**.
-4. Set the options:
-   - **Description**: `Budget Backend` (or whatever you'd like to call it)
+3. Click the gear icon next to *Select type* and pick **Web app**.
+4. Set the deployment options:
+   - **Description**: `Budget Backend` (or any name you prefer)
    - **Execute as**: `Me (<your-email>)`
-   - **Who has access**: `Anyone` *(This allows your phone's browser to send entries to the script without needing to sign in with OAuth every time. Your sheet is still private to your Google account; only requests with your secret deployment link can read or write transactions).*
+   - **Who has access**: `Anyone` *(This lets your phone send entries to your script without signing in with OAuth every time. Your sheet remains private to your Google account; only requests containing your deployment URL can read or write transactions.)*
 5. Click **Deploy**.
-6. Authorize access when Google asks:
-   - Click **Authorize access** and select your Google account.
-   - When the *"Google hasn't verified this app"* screen shows up, click **Advanced** in the bottom left, then click **Go to Budget Helper (unsafe)**.
+6. Authorize access when prompted:
+   - Click **Authorize access** and choose your Google account.
+   - If Google displays *"Google hasn't verified this app"*, click **Advanced** in the bottom left, then click **Go to Budget Helper (unsafe)**.
    - Click **Allow**.
-7. Copy the **Web App URL** (the link ending in `/exec`).
-
----
+7. Copy the **Web App URL** ending in `/exec`.
 
 ### Step 3: Connect the Mobile App
 
-1. On your phone's browser, go to: [https://cstarke.github.io/budget/](https://cstarke.github.io/budget/)
-2. Tap the **Settings** icon (gear in the top right).
-3. Paste your copied **Web App URL** into the Web App URL box.
-4. Tap **Save & Sync**. The status dot will turn green and sync your dropdown categories and accounts straight from your sheet.
-5. *(Optional)* Pick your default **Category**, **From Account**, and **To Account** so new entries open with your most frequent choices already selected.
-
----
+1. Open [https://cstarke.github.io/budget/](https://cstarke.github.io/budget/) in your phone's browser.
+2. Tap the **Settings** gear icon in the top right.
+3. Paste your **Web App URL** into **Google Apps Script Web App URL**.
+4. Tap **Save & Sync**. The header status dot turns green and pulls your categories, accounts, and recent transactions from your sheet.
+5. *(Optional)* Configure **Set Default Inputs** so new entries open with your most common choices pre-selected.
 
 ### Step 4: Add to Your Home Screen
 
-You can install the app to run fullscreen like a normal phone app:
+Install the app so it launches fullscreen like a native phone app and works offline:
 
-- **iPhone (Safari)**: Tap the **Share** button (box with an arrow pointing up) > scroll down and tap **Add to Home Screen** > tap **Add**.
-- **Android (Chrome)**: Tap the **Menu** (three dots in top right) > tap **Add to Home screen** (or **Install app**).
+- **iPhone (Safari)**: Tap **Share** (square with upward arrow) > scroll down and tap **Add to Home Screen** > tap **Add**.
+- **Android (Chrome)**: Tap the **Menu** (three dots in the top right) > tap **Add to Home screen** (or **Install app**).
 
 ---
 
-## Customizing Your Setup: What You Can and Cannot Edit
+## 4. Using the App
 
-Here is a guide on what you can safely change in your sheet and app, and what you should leave alone so formulas and syncing don't break.
+### Header & Status Controls
+- **Budget Logo (top-left)**: Tap to clear cached app files and force-reload to the latest deployed version.
+- **Status Indicator**:
+  - **Gray dot**: Offline or setup required.
+  - **Blue pulsing dot**: Syncing dropdown options or queued changes.
+  - **Green dot**: Connected to your sheet (`Connected: Transactions`).
+- **Pending Queue Badge**: Appears in amber next to the status text (e.g., `2 pending`) whenever entries, edits, or deletions were saved offline. Tap it anytime to retry syncing immediately.
+- **Wallet Icon (top-right)**: Opens **Account Balances**, displaying your **Total Net Worth** card, per-account balances with sheet column tags, and sync timestamp. Cached offline and refreshable via the refresh button.
+- **Settings Gear (top-right)**: Opens **Settings**.
+
+### Main Entry Screen
+- **Dollar Amount**: Works like an ATM keypad—digits shift left from cents (e.g., typing `430` enters `$4.30`; `128567` enters `$1,285.67`). Pressing **Enter** moves focus to **Description**.
+- **Date**: Choose **Today**, **Yesterday**, or **Custom**.
+- **Description & Quick Fill Wheel**:
+  - Type directly into **Description** (the field expands to full width; pressing **Enter** opens the **Category** selector), **or**
+  - Scroll/flick the **Quick Fill Wheel** on the right to choose a saved preset and auto-fill Description, Amount, Category, From, and To. Tap the `×` reset button on the right to clear back to manual entry.
+- **Category, From, To**: Tap any pill to choose from the centered radial picker.
+- **Add Transaction**: Saves immediately to your local history, plays the droplet splash animation (if enabled), clears the form for the next entry, and syncs to your sheet in the background.
+
+### Recent Transactions & Editing
+- Tap **Recent Transactions** below **Add Transaction** to view your latest 6 entries (`Date · Category`).
+- **Undo Last Transaction**: Deletes the top recent transaction (or cancels it from the offline queue if not yet synced).
+- **Edit Transaction**: Tap any row in **Recent Transactions** or **All Transactions** to edit its Description, Amount, Date, Category, From, To, toggle **Skip from Calculations**, or **Delete** it.
+  - Changing a transaction's date automatically moves it into its correct chronological row in the sheet.
+  - Keeping the same date updates the row in place.
+
+### All Transactions, Search & Filters
+- Tap **See All Transactions** at the bottom of **Recent Transactions** to open the full multi-year history view.
+- Transactions are grouped under sticky centered date headers (`Today`, `Yesterday`, or human-readable date) and show `Category · From → To` on each row.
+- **Search**: Type into the search box to match descriptions, categories, accounts, dates, or dollar amounts in real time.
+- **Filter Transactions**: Tap the filter icon next to the search box to filter by **Date Range**, **Dollar Amount Range**, **Category**, **From**, and **To** (**Apply Filters** / **Reset**).
+
+---
+
+## 5. Customizing Your Google Sheet
+
+Here is what you can safely adjust in your spreadsheet and what to avoid so formulas and syncing continue working properly.
 
 ### 1. Unified Ledger Sheet (`Transactions` Tab)
 
 #### Columns A through F: Transaction Data
-These columns store your actual transactions: Date (A), Description (B), Category (C), From (D), To (E), and Amount (F).
+These columns store each transaction in fixed positional order: **Date** (A), **Description** (B), **Category** (C), **From** (D), **To** (E), and **Amount** (F).
 
 - **What you can edit**:
-  - You can edit any existing transaction directly in Google Sheets anytime (fix a typo, adjust an amount, change a category, etc.).
-  - You can manually type new transactions into the next open row.
+  - Edit any existing cell in Columns A–F directly in Google Sheets at any time.
+  - Type new entries manually into the next open row.
 - **What you should NOT do**:
-  - **Do not add cell borders**: The script clears borders in Columns A through F whenever it logs or updates entries to fix a cell formatting bug. Any borders you add to Columns A-F will be removed on the next write.
-  - **Do not delete rows using right-click "Delete row" in Google Sheets**: Deleting an entire sheet row shifts everything up and breaks the running balance formulas in Columns G through L below it (turning them into `#REF!` errors). If you want to delete a transaction manually in the sheet, clear the contents of cells A-F instead of deleting the row, or delete the transaction from the mobile app's Recent Transactions screen.
-  - **Do not insert blank rows between transactions**: The script finds the next open row based on Column A. Leaving empty rows in the middle can mess up sorting and row detection.
-  - **Do not rename or rearrange Columns A through F**: The script reads and writes these columns in fixed positional order (`Date`, `Description`, `Category`, `From`, `To`, `Amount`).
+  - **Do not add cell borders to Columns A–F**: The script clears borders in Columns A–F whenever it writes or updates entries to prevent formatting artifacts.
+  - **Do not delete entire rows using right-click "Delete row" in Google Sheets**: Deleting whole rows shifts rows upward and disrupts the running balance formulas in the balance columns below. To remove a row manually in the sheet, clear the contents of cells A–F instead, or delete/undo the transaction from the mobile app.
+  - **Do not insert blank rows between transactions**: Column A dates determine row count and chronological placement; empty gaps in the middle can disrupt sorting and next-row detection.
+  - **Do not rename or rearrange Columns A–F**: Data is read and written strictly by position (`A` = Date through `F` = Amount).
 
-#### Columns G through L: Running Balances and Net Worth
-These columns calculate your running account balances (Checking, Savings, Venmo, Cash, Credit Card, and Total Net Worth).
+#### Columns G up to Column "X": Running Balances & Net Worth
+Account balances and Net Worth are read dynamically from **Column G** up to the column right before Column **"X"**.
 
 - **What you can edit**:
-  - **Starting balances in Row 2**: When first setting up the sheet, enter your starting account balances in Row 2 so the running totals match your real accounts.
+  - **Starting balances in Row 2**: Enter your initial account balances in Row 2 during setup so running balances match your real accounts.
+  - **Adding accounts**: You can insert additional account columns before Column **"X"** and they will automatically appear in the app's **Account Balances** screen. Any header named `Total Net Worth`, `Net Worth`, or `Total` is displayed as the Net Worth hero total (if absent, the app sums all account columns).
 - **What you should NOT do**:
-  - **Do not edit formulas in Row 3 downward**: These cells calculate running balances after each transaction.
+  - **Do not edit formulas in Row 3 downward**: These cells compute running balances after each transaction.
 
 #### Column "X": Skip Checkbox
-- **What it is**: An optional checkbox column with header title **"X"** (in Row 1). Checking this box tells the sheet to skip that transaction when calculating running balances (handy for notes, split reimbursement placeholders, or non-balance adjustments). The backend dynamically finds the column titled "X" regardless of where it is positioned (for example, if you add additional account columns).
-- **How to edit**: Check or uncheck it in the sheet, or toggle the "Skip from Calculations" switch when editing a transaction in the mobile app.
-
----
+- **What it is**: An optional checkbox column whose Row 1 header is **`X`** (detected dynamically regardless of which column letter it occupies). Checking a row excludes that transaction from balance calculations—useful for notes, placeholder splits, or non-balance records.
+- **How to edit**: Check or uncheck the box directly in the sheet, or toggle **Skip from Calculations** inside **Edit Transaction** in the app. Skipped entries show `· Skipped` in **Recent Transactions** and **All Transactions**.
 
 ### 2. Category Sheet (`Category` Tab)
 
-Your mobile app dropdown options come from the native table titled **`CategoryToFrom`** on the `Category` tab.
+Your mobile dropdown chips come from the native table named **`CategoryToFrom`** on the `Category` tab.
 
 - **What you can edit**:
-  - Inside the `CategoryToFrom` table, you can add, rename, reorder, or delete items under the **`Category`**, **`From`**, and **`To`** columns.
-  - Columns inside `CategoryToFrom` can be in any order (Category first, From first, etc.).
-  - You can add background colors to category cells in the sheet for your own visual organization.
-  - Other tables on the `Category` tab (like `Spending by Category`) can have their own `Category` column without causing issues. The script specifically looks for `CategoryToFrom`.
+  - Add, rename, reorder, or remove items under **`Category`**, **`From`**, and **`To`** inside **`CategoryToFrom`** (the three columns can appear in any order).
+  - Style category cells with background colors in the sheet for your own visual organization.
+  - Other tables on the `Category` tab (such as `Spending by Category`) can have their own columns without interfering—the backend targets **`CategoryToFrom`** specifically.
 - **What you should NOT do**:
-  - Do not change the table name from `CategoryToFrom`.
-  - Do not rename the column headers `Category`, `From`, or `To` inside the table.
-  - Summary rows labeled `"Total spent"` are skipped automatically; avoid mixing extra non-option text into those columns.
-- **Updating your phone**: After editing `CategoryToFrom`, tap the brand logo in the top-left of the mobile app, or open **Settings** and tap **Save & Sync**.
+  - Do not rename the **`CategoryToFrom`** table or its `Category`, `From`, and `To` headers.
+  - Summary rows beginning with `"Total spent"` are ignored automatically; avoid placing unrelated non-option text inside those columns.
+- **Updating your phone**: After changing options in the sheet, open **Settings** in the app and tap **Save & Sync**.
 
 ---
 
-### 3. Mobile App Customizations
+## 6. App Settings and Features
 
-- **Quick Fill Wheel**: Open **Settings > Quick Fill Settings** to make, edit, or reorder presets for common purchases. You can export and import your presets as text to move them between devices.
-- **Default Selections**: In Settings, pick your most common Category, From, and To selections so you usually only have to type the amount.
-- **Themes & Haptics**: Pick an accent color theme and turn vibration feedback on or off.
+Open **Settings** (gear icon in the top right) to customize the app:
+
+- **Set Default Inputs**: Pick default **Category**, **From**, and **To** values to pre-fill on app launch and after submitting a transaction.
+- **Accent Color**: Switch between 7 preset accent themes (**Emerald**, **Mint Cyan**, **Sapphire**, **Royal Violet**, **Magenta**, **Crimson Rose**, **Amber Gold**).
+- **Haptic Feedback**: Enable or disable tactile vibrations on buttons, pickers, and the Quick Fill wheel.
+- **Animations**: Enable or disable the droplet splash animation on **Add Transaction**.
+- **Quick Fill Settings**:
+  - Tap **Quick Fill Settings** to open **Quick Fill Wheel** management.
+  - Tap **+ Add Option** to create presets (with required description, optional dollar amount, and optional autofill Category/From/To), tap edit/delete icons on any item, or drag `☰` to reorder wheel slots.
+  - **Export Presets**: Copies all Quick Fill presets to your clipboard as JSON.
+  - **Import Presets**: Reads JSON from your clipboard (or opens a manual paste box if clipboard permission is blocked). When imported preset titles match existing ones, a **Resolve Conflicts** screen lets you choose **Keep Existing** or **Replace** per item (plus **Keep All** / **Replace All** bulk buttons).
+- **Round-Up Savings (Hidden Easter Egg)**:
+  - Hidden by default so the entry screen stays uncluttered unless intentionally turned on.
+  - **Unlock / Hide**: Tap the version label at the bottom right of **Settings** (e.g., `v115`) **5 times** in succession.
+  - **Per-Transaction Toggle**: When unlocked, a text button appears directly above **Add Transaction**. It automatically switches **on** (white, e.g., `$0.70 to Savings`) when **From** matches your configured activation account and **To** is `Spending`, and **off** (grey, `No round up this transaction`) otherwise. Tap it anytime to override for the current transaction.
+  - **Companion Transfer**: Submitting with Round-Up active logs a second `Transfer` entry (`<Original Description> - Round Up`) for the spare change up to the next dollar. Whole-dollar amounts (e.g., `$5.00`) generate no companion transfer.
+  - **Set Round Up Accounts**: When unlocked, a **Set Round Up Accounts** section appears in **Settings** to customize the activation **From** account (default: `Checking`) and target **To** account (default: `Savings`).
 
 ---
 
-## Updating the Google Apps Script
+## 7. Updating the Google Apps Script
 
-If an update is made to `Code.gs`:
+If an update is made to `google-apps-script/Code.gs`:
 
-1. Open your sheet and go to **Extensions > Apps Script**.
-2. Paste the updated code into `Code.gs`.
+1. Open your Google Sheet and go to **Extensions > Apps Script**.
+2. Replace the contents of `Code.gs` with the updated [Code.gs](google-apps-script/Code.gs) source.
 3. Click **Deploy > Manage deployments**.
-4. Click the **Edit** icon (pencil) in the top right of your active deployment.
-5. Under **Version**, pick **New version**.
+4. Click the **Edit** pencil icon in the top right of your active Web App deployment.
+5. Under **Version**, choose **New version**.
 6. Click **Deploy**.
 
-*(Updating with "New version" keeps your existing URL, so you won't need to reconnect your phone).*
+*(Deploying a New version preserves your existing `/exec` URL, so you do not need to change settings on your phone.)*
 
 ---
 
-## Troubleshooting
+## 8. Troubleshooting
 
 - **"Failed to fetch" or connection error in the app**:
-  - Make sure the URL pasted in Settings ends with `/exec` (not `/edit` or `/dev`).
-  - In Apps Script, check **Deploy > Manage deployments** and make sure **Who has access** is set to **Anyone**.
+  - Confirm the URL in **Settings** ends with `/exec` (not `/edit` or `/dev`).
+  - Under **Deploy > Manage deployments**, ensure **Who has access** is set to **Anyone**.
 - **Dropdown chips don't match the sheet**:
-  - Tap the brand logo in the top-left header or tap **Save & Sync** in Settings.
-  - Make sure your categories and accounts are inside the table named `CategoryToFrom` on the `Category` tab.
-- **Running balances show `#REF!`**:
-  - Usually happens if a sheet row was deleted instead of cleared. To fix, click the formula cell in the row right above the error, and drag the small blue corner handle down over the broken rows.
-- **Script changes not doing anything**:
-  - Make sure you selected **New version** when updating the deployment under Manage deployments.
+  - Open **Settings** and tap **Save & Sync**.
+  - Verify your categories and accounts are inside the native **`CategoryToFrom`** table on the `Category` tab.
+- **Running balances look broken or out of sync**:
+  - Usually caused by deleting a whole row in Google Sheets instead of clearing cells A–F. Select a working formula cell in the row above the issue and drag its fill handle downward across the affected rows.
+- **Balances screen is empty or missing newly added accounts**:
+  - Make sure you updated Apps Script and deployed a **New version**, and that your account balance columns sit between Column **G** and Column **`X`**.
+- **App looks stuck on an older version**:
+  - Tap the **Budget logo** in the top-left corner of the header to purge Service Worker caches and hard-reload the latest release.
+- **Apps Script edits didn't take effect**:
+  - Re-deploy under **Manage deployments** and verify you picked **New version** under **Version**.
 
 ---
 
-## Repository Structure
+## 9. Repository Structure
 
 ```
 budget/
-├── index.html                  # Mobile PWA interface
-├── style.css                   # Mobile-first dark theme & layout styles
-├── app.js                      # Core app logic, offline sync & API client
-├── sw.js                       # Service worker for offline caching
-├── manifest.json               # Web App Manifest
-├── VERSION                     # Current release version number
-├── bump.js                     # Version bump utility for assets & cache
-├── icons/                      # App icons & SVGs
-│   ├── icon.svg                # PWA app icon
-│   └── apple-touch-icon.png    # iOS home screen icon (180x180)
+├── index.html                    # Mobile PWA markup
+├── style.css                     # Dark theme, layout & animations
+├── app.js                        # Core client logic, offline queue, wheel & views
+├── sw.js                         # Service worker for offline caching
+├── manifest.json                 # Web App Manifest
+├── VERSION                       # Current app version number
+├── bump.js                       # Version bump helper for assets & service worker
+├── README.md                     # Setup & user documentation
+├── icons/                        # App icons
+│   ├── icon.svg                  # Vector PWA icon
+│   └── apple-touch-icon.png      # iOS home screen icon (180x180)
 ├── .github/workflows/
-│   └── deploy.yml              # GitHub Pages deployment workflow
+│   └── deploy.yml                # GitHub Pages deployment workflow
 └── google-apps-script/
-    ├── Code.gs                 # Google Apps Script backend source code
-    └── appsscript.json         # Apps Script project manifest
+    ├── Code.gs                   # Google Apps Script backend
+    └── appsscript.json           # Apps Script project manifest
 ```
