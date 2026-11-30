@@ -1130,7 +1130,7 @@
       const dateDisplay = item.date ? formatHumanDate(item.date) : "Today";
       meta.textContent = `${dateDisplay} · ${cat}${skipSuffix}`;
     } else {
-      const fromTo = (item.from && item.to) ? `${item.from} -> ${item.to}` : (item.from || item.to || "");
+      const fromTo = (item.from && item.to) ? `${item.from} → ${item.to}` : (item.from || item.to || "");
       const flowPart = fromTo ? ` · ${fromTo}` : "";
       meta.textContent = `${cat}${flowPart}${skipSuffix}`;
     }
