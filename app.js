@@ -1374,14 +1374,6 @@
     const url = elements.scriptUrlInput.value.trim();
     state.scriptUrl = url;
     localStorage.setItem("budget_script_url", url);
-    if (elements.hapticsToggle) {
-      state.hapticsEnabled = elements.hapticsToggle.checked;
-      localStorage.setItem("budget_haptics_enabled", state.hapticsEnabled ? "true" : "false");
-    }
-    if (elements.animationsToggle) {
-      state.animationsEnabled = elements.animationsToggle.checked;
-      localStorage.setItem("budget_animations_enabled", state.animationsEnabled ? "true" : "false");
-    }
     closeSettings();
     showToast("Settings saved!", "success");
     syncOptions(true);
@@ -1523,21 +1515,32 @@
   });
   elements.btnCloseSettings.addEventListener("click", closeSettings);
   elements.btnSaveSettings.addEventListener("click", saveSettings);
-  if (elements.hapticsToggle) {
-    elements.hapticsToggle.addEventListener("change", (e) => {
-      state.hapticsEnabled = e.target.checked;
-      localStorage.setItem("budget_haptics_enabled", state.hapticsEnabled ? "true" : "false");
-      if (state.hapticsEnabled) {
-        haptic(15);
+  // Unified Settings Toggle Switch Binder
+  function bindSettingsToggle(element, stateKey, storageKey) {
+    if (!element) return;
+    element.checked = Boolean(state[stateKey]);
+    element.addEventListener("change", (e) => {
+      state[stateKey] = e.target.checked;
+      localStorage.setItem(storageKey, state[stateKey] ? "true" : "false");
+    });
+  }
+  bindSettingsToggle(elements.hapticsToggle, "hapticsEnabled", "budget_haptics_enabled");
+  bindSettingsToggle(elements.animationsToggle, "animationsEnabled", "budget_animations_enabled");
+
+  // Universal Tactile Feedback for All Toggle Switches
+  document.addEventListener("change", (e) => {
+    if (e.target && e.target.matches && e.target.matches('.toggle-switch input[type="checkbox"]')) {
+      if (e.target.id === "hapticsToggle") {
+        if (e.target.checked) {
+          haptic(12);
+        } else if ("vibrate" in navigator && typeof navigator.vibrate === "function") {
+          try { navigator.vibrate(12); } catch (_) {}
+        }
+      } else {
+        haptic(12);
       }
-    });
-  }
-  if (elements.animationsToggle) {
-    elements.animationsToggle.addEventListener("change", (e) => {
-      state.animationsEnabled = e.target.checked;
-      localStorage.setItem("budget_animations_enabled", state.animationsEnabled ? "true" : "false");
-    });
-  }
+    }
+  });
   if (elements.settingsVersion) {
     elements.settingsVersion.textContent = APP_VERSION;
   }
