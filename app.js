@@ -3129,7 +3129,7 @@
 
     isFetchingAllTx = true;
     if (elements.btnRefreshAllTx) {
-      elements.btnRefreshAllTx.classList.add("rotating");
+      elements.btnRefreshAllTx.classList.add("spinning");
     }
 
     try {
@@ -3149,7 +3149,7 @@
     } finally {
       isFetchingAllTx = false;
       if (elements.btnRefreshAllTx) {
-        elements.btnRefreshAllTx.classList.remove("rotating");
+        elements.btnRefreshAllTx.classList.remove("spinning");
       }
     }
   }

@@ -1198,7 +1198,8 @@ html, body {
   color: var(--text-primary);
 }
 
-.btn-refresh-recent.spinning svg {
+.btn-refresh-recent.spinning svg,
+.btn-refresh-recent.rotating svg {
   animation: spinRecent 0.7s linear infinite;
 }
 
