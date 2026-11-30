@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v114";
+  const APP_VERSION = "v115";
 
   // Centralized Storage Keys, Limits & Timings
   const STORAGE_KEYS = {

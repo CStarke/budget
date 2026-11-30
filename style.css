@@ -563,7 +563,7 @@ html, body {
   color: var(--accent-emerald);
   font-weight: 700;
   font-size: 19px;
-  text-shadow: 0 0 14px rgba(16, 185, 129, 0.45);
+  text-shadow: 0 0 14px var(--accent-border);
 }
 
 /* Field Error Highlight */
@@ -1675,7 +1675,7 @@ html, body {
 /* Import Presets Modal, Paste Button & Conflict Cards */
 .btn-paste-clipboard {
   width: 100%;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(5, 150, 105, 0.24));
+  background: linear-gradient(135deg, var(--accent-glow), var(--accent-border));
   border: 1.5px solid var(--accent-emerald);
   color: #ffffff;
   padding: 16px 20px;
@@ -1687,13 +1687,13 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.2);
+  box-shadow: 0 4px 16px var(--accent-glow);
   transition: all 0.2s ease;
 }
 
 .btn-paste-clipboard:active {
   transform: scale(0.97);
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.3), rgba(5, 150, 105, 0.4));
+  background: var(--accent-border);
 }
 
 .conflict-bulk-btn {
@@ -1773,7 +1773,7 @@ html, body {
 }
 
 .conflict-tag.incoming {
-  background: rgba(16, 185, 129, 0.15);
+  background: var(--accent-glow);
   color: var(--accent-emerald);
 }
 
@@ -1821,7 +1821,7 @@ html, body {
   background: var(--accent-emerald);
   color: #ffffff;
   font-weight: 700;
-  box-shadow: 0 1px 4px rgba(16, 185, 129, 0.4);
+  box-shadow: 0 1px 4px var(--accent-border);
 }
 
 /* ==========================================================================
@@ -2020,7 +2020,7 @@ html, body {
 .btn-all-tx-filter.has-filter {
   border-color: var(--accent-color);
   color: var(--accent-color);
-  background: rgba(16, 185, 129, 0.1);
+  background: var(--accent-glow);
   box-shadow: 0 0 10px var(--accent-glow);
 }
 

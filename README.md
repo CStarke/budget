@@ -195,7 +195,7 @@ budget/
 ├── bump.js                     # Version bump utility for assets & cache
 ├── icons/                      # App icons & SVGs
 │   ├── icon.svg                # PWA app icon
-│   └── brand-logo.svg          # Legacy standalone logo asset
+│   └── apple-touch-icon.png    # iOS home screen icon (180x180)
 ├── .github/workflows/
 │   └── deploy.yml              # GitHub Pages deployment workflow
 └── google-apps-script/
