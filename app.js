@@ -1094,7 +1094,6 @@
   }
 
   function openBalancesModal() {
-    haptic(12);
     loadCachedBalances();
     renderBalancesUI();
     if (elements.balancesModal) {
@@ -1105,14 +1104,13 @@
   }
 
   function closeBalancesModal() {
-    haptic(12);
     if (elements.balancesModal) {
       elements.balancesModal.classList.remove("open");
       syncSystemBarColors();
     }
   }
 
-  function createTransactionRow(item) {
+  function createTransactionRow(item, showDate = true) {
     const row = document.createElement("div");
     row.className = "recent-item";
 
@@ -1125,9 +1123,17 @@
 
     const meta = document.createElement("div");
     meta.className = "recent-meta";
-    const dateDisplay = item.date ? formatHumanDate(item.date) : "Today";
+    const cat = item.category || "Uncategorized";
     const skipSuffix = item.skip ? " · Skipped" : "";
-    meta.textContent = `${dateDisplay} · ${item.category || "Uncategorized"}${skipSuffix}`;
+
+    if (showDate) {
+      const dateDisplay = item.date ? formatHumanDate(item.date) : "Today";
+      meta.textContent = `${dateDisplay} · ${cat}${skipSuffix}`;
+    } else {
+      const fromTo = (item.from && item.to) ? `${item.from} -> ${item.to}` : (item.from || item.to || "");
+      const flowPart = fromTo ? ` · ${fromTo}` : "";
+      meta.textContent = `${cat}${flowPart}${skipSuffix}`;
+    }
 
     info.appendChild(desc);
     info.appendChild(meta);
@@ -3513,7 +3519,7 @@
         }
 
         // Transaction row
-        const row = createTransactionRow(item);
+        const row = createTransactionRow(item, false);
         lastRenderedRow = row;
         fragment.appendChild(row);
       } catch (rowErr) {
