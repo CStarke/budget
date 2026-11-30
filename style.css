@@ -772,7 +772,9 @@ html, body {
 
 .recent-item:last-child::after,
 .recent-item.no-separator::after,
-.recent-item:has(+ .all-tx-date-separator)::after {
+.recent-item:has(+ .all-tx-date-separator)::after,
+.recent-item:has(+ .all-tx-sentinel)::after,
+.recent-item:has(+ #allTxSentinel)::after {
   display: none;
 }
 

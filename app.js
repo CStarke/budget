@@ -3528,10 +3528,13 @@
     }
 
     elements.allTransactionsContainer.appendChild(fragment);
+    allTxRenderOffset += chunk.length;
     if (elements.allTxSentinel) {
       elements.allTransactionsContainer.appendChild(elements.allTxSentinel);
     }
-    allTxRenderOffset += chunk.length;
+    if (allTxRenderOffset >= filteredTransactionsList.length && lastRenderedRow) {
+      lastRenderedRow.classList.add("no-separator");
+    }
   }
 
   function setupAllTxObserver() {
