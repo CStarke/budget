@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v101";
+  const APP_VERSION = "v102";
 
   // State
   const state = {
@@ -818,13 +818,15 @@
       isSyncingQueue = false;
       updateQueueUI();
 
-      haptic([25, 50, 25]);
-      showToast(`Synced ${syncedCount} pending change${syncedCount === 1 ? "" : "s"} to ${state.sheetName || "Sheet"}!`, "success");
+      if (showNotification || syncedCount > 1) {
+        haptic([25, 50, 25]);
+        showToast(`Synced ${syncedCount} pending change${syncedCount === 1 ? "" : "s"} to ${state.sheetName || "Transactions"}!`, "success");
+      }
 
       fetchRecentTransactionsFromSheet();
 
       if (remainingQueue.length === 0) {
-        updateStatus("online", `Connected: ${state.sheetName || "Sheet"}`);
+        updateStatus("online", `Connected: ${state.sheetName || "Transactions"}`);
       } else {
         updateStatus("", `${remainingQueue.length} pending sync`);
         processOfflineQueue();
@@ -1195,67 +1197,29 @@
       }
     }
 
-    // Offline check: queue immediately if offline
+    // 1. Immediately enqueue to persistent local storage queue (synchronous, <1ms)
+    const pendingCount = enqueueTransaction(payload);
+
+    // 2. Immediately update local UI (Recent carousel & All Transactions view)
+    addRecentTransaction(payload);
+
+    // 3. Immediate tactile feedback
+    haptic(15);
+
+    // 4. Immediate visual confirmation toast
+    const formattedAmount = "$" + amount.toFixed(2);
     if (!navigator.onLine) {
-      const pendingCount = enqueueTransaction(payload);
-      addRecentTransaction(payload);
-      haptic(15);
-      showToast(`Saved offline (${pendingCount} pending). Will sync when online.`, "success");
-      resetFormFields();
-      return;
+      showToast(`Saved offline (${formattedAmount}). Will sync when online.`, "success");
+    } else {
+      showToast(`Added ${formattedAmount} to ${state.sheetName || "Transactions"}!`, "success");
     }
 
-    // If there are already pending items in queue, queue this item too so all items sync in strict chronological order
-    if (getOfflineQueue().length > 0) {
-      const pendingCount = enqueueTransaction(payload);
-      addRecentTransaction(payload);
-      haptic(15);
-      showToast(`Queued (${pendingCount} pending). Syncing batch...`, "info");
-      resetFormFields();
-      processOfflineQueue();
-      return;
-    }
+    // 5. Immediately reset form fields for next entry
+    resetFormFields();
 
-    // UI Busy State
-    elements.btnSubmit.disabled = true;
-    elements.btnSubmitText.textContent = "Adding to " + (state.sheetName || "Sheet") + "...";
-
-    try {
-      await fetch(state.scriptUrl, {
-        method: "POST",
-        mode: "no-cors",
-        headers: {
-          "Content-Type": "text/plain;charset=utf-8"
-        },
-        body: JSON.stringify(payload)
-      });
-
-      // Success
-      haptic(15);
-      const formattedAmount = "$" + amount.toFixed(2);
-      showToast(`Added ${formattedAmount} to ${state.sheetName || "Sheet"}!`, "success");
-      addRecentTransaction(payload);
-      resetFormFields();
-
-      // Refresh recent transactions to fetch actual row numbers from sheet
-      setTimeout(() => {
-        fetchRecentTransactionsFromSheet();
-      }, 1200);
-
-      // Trigger queue process in case older items exist
-      if (getOfflineQueue().length > 0) {
-        processOfflineQueue();
-      }
-    } catch (err) {
-      console.warn("Submission error, saving to offline queue:", err);
-      const pendingCount = enqueueTransaction(payload);
-      addRecentTransaction(payload);
-      haptic(15);
-      showToast(`Saved offline (${pendingCount} pending). Will sync automatically.`, "success");
-      resetFormFields();
-    } finally {
-      elements.btnSubmit.disabled = false;
-      elements.btnSubmitText.textContent = "Add Transaction";
+    // 6. Asynchronously trigger background queue sync (non-blocking)
+    if (navigator.onLine) {
+      processOfflineQueue(false);
     }
   }
 
