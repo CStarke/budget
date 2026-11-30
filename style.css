@@ -900,7 +900,6 @@ html, body {
 .balances-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   overflow-y: auto;
   flex: 1;
   padding-right: 2px;
@@ -910,18 +909,16 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px 15px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  padding: 13px 4px;
+  background: transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   user-select: none;
   -webkit-user-select: none;
-  transition: border-color 0.18s ease, background-color 0.18s ease;
+  transition: background-color 0.15s ease;
 }
 
-.balance-item:hover {
-  background: rgba(30, 41, 59, 0.9);
-  border-color: rgba(255, 255, 255, 0.2);
+.balance-item:last-child {
+  border-bottom: none;
 }
 
 .balance-info {
