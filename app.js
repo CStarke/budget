@@ -3221,6 +3221,7 @@
   let allTxObserver = null;
   let searchDebounceTimer = null;
   let lastRenderedDate = null;
+  let lastRenderedRow = null;
   let isFetchingAllTx = false;
 
   const allTxFilterState = {
@@ -3452,6 +3453,7 @@
 
     allTxRenderOffset = 0;
     lastRenderedDate = null;
+    lastRenderedRow = null;
     elements.allTransactionsContainer.innerHTML = "";
 
     if (filteredTransactionsList.length === 0) {
@@ -3487,23 +3489,32 @@
         // Check if we need a date separator header
         if (itemDate !== lastRenderedDate) {
           lastRenderedDate = itemDate;
+          if (lastRenderedRow) {
+            lastRenderedRow.classList.add("no-separator");
+          }
           const sep = document.createElement("div");
           sep.className = "all-tx-date-separator";
-          
+
+          const lineLeft = document.createElement("div");
+          lineLeft.className = "all-tx-date-line left";
+
           const textSpan = document.createElement("span");
           textSpan.className = "all-tx-date-text";
           textSpan.textContent = formatDateSeparator(itemDate);
-          sep.appendChild(textSpan);
 
-          const lineSpan = document.createElement("div");
-          lineSpan.className = "all-tx-date-line";
-          sep.appendChild(lineSpan);
+          const lineRight = document.createElement("div");
+          lineRight.className = "all-tx-date-line right";
+
+          sep.appendChild(lineLeft);
+          sep.appendChild(textSpan);
+          sep.appendChild(lineRight);
 
           fragment.appendChild(sep);
         }
 
         // Transaction row
         const row = createTransactionRow(item);
+        lastRenderedRow = row;
         fragment.appendChild(row);
       } catch (rowErr) {
         console.error("Error rendering transaction row:", rowErr);
