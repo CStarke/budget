@@ -1,5 +1,5 @@
 /**
- * Service Worker for "Budget" PWA (v100)
+ * Service Worker for "Budget" PWA (v101)
  * 
  * Strategy: Cache-First for App Shell + Stale-While-Revalidate
  * - Offline-First: The app shell loads instantly (<50ms) even in Airplane Mode or with zero reception.
@@ -8,14 +8,14 @@
  * - Google Apps Script: Passed directly to network (offline queue handles offline logging).
  */
 
-const CACHE_NAME = "budget-app-v100";
+const CACHE_NAME = "budget-app-v101";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./style.css",
-  "./style.css?v=v100",
+  "./style.css?v=v101",
   "./app.js",
-  "./app.js?v=v100",
+  "./app.js?v=v101",
   "./manifest.json",
   "./icons/icon.svg",
   "./icons/brand-logo.svg"

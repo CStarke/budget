@@ -13,8 +13,7 @@
  */
 
 var CONFIG = {
-  SHEET_NAME_PREFIX: "Budget ",
-  FALLBACK_SHEET_NAME: "Budget 2026",
+  LEDGER_TAB_NAME: "Transactions",
   CATEGORY_TAB_NAME: "Category",
   TARGET_TABLE_NAME: "CategoryToFrom",
   START_ROW: 2,
@@ -33,22 +32,11 @@ var CONFIG = {
 };
 
 /**
- * Finds the target budget sheet matching the transaction date's year (e.g. "Budget 2026") or fallback.
+ * Returns the primary Transactions ledger sheet.
  */
-function getTargetSheet(dateInput) {
+function getTargetSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var targetYear = new Date().getFullYear();
-  if (dateInput) {
-    try {
-      var parsed = parseDateInput(dateInput);
-      if (parsed && !isNaN(parsed.getFullYear())) {
-        targetYear = parsed.getFullYear();
-      }
-    } catch (e) {}
-  }
-  return ss.getSheetByName(CONFIG.SHEET_NAME_PREFIX + targetYear) ||
-         ss.getSheetByName(CONFIG.FALLBACK_SHEET_NAME) ||
-         ss.getSheets()[0];
+  return ss.getSheetByName(CONFIG.LEDGER_TAB_NAME) || ss.getSheets()[0];
 }
 
 /**
@@ -559,15 +547,27 @@ function getRecentTransactionsFromSheet(sheet, limit) {
 }
 
 /**
- * Retrieves all transactions from all Budget YYYY sheets in descending chronological order.
- * Reads only columns A-F for maximum efficiency.
+ * Retrieves all transactions from the Transactions ledger in descending chronological order.
+ * Reads only columns A-F and the dynamic Skip column for maximum efficiency.
  */
 function getAllTransactionsFromAllBudgetSheets(ss) {
   ss = ss || SpreadsheetApp.getActiveSpreadsheet();
-  var sheets = ss.getSheets();
+  var sh = getTargetSheet();
   var tz = ss.getSpreadsheetTimeZone() || (Session.getScriptTimeZone() || "GMT");
   var startRow = CONFIG.START_ROW;
   var allList = [];
+
+  var lastRow = sh.getLastRow();
+  if (lastRow < startRow) return allList;
+
+  var nextRow = findNextAvailableRow(sh);
+  var lastPopRow = nextRow - 1;
+  if (lastPopRow < startRow) return allList;
+
+  var numRows = lastPopRow - startRow + 1;
+  var values = sh.getRange(startRow, 1, numRows, CONFIG.MAX_COL).getValues();
+  var skipCol = getSkipColumnIndex(sh);
+  var colMValues = sh.getRange(startRow, skipCol, numRows, 1).getValues();
 
   var dateCol = CONFIG.COL.DATE - 1;
   var descCol = CONFIG.COL.DESCRIPTION - 1;
@@ -575,76 +575,55 @@ function getAllTransactionsFromAllBudgetSheets(ss) {
   var fromCol = CONFIG.COL.FROM - 1;
   var toCol = CONFIG.COL.TO - 1;
   var amtCol = CONFIG.COL.AMOUNT - 1;
+  var shName = sh.getName();
 
-  for (var s = 0; s < sheets.length; s++) {
-    var sh = sheets[s];
-    var shName = sh.getName();
-    // Only process sheets named "Budget YYYY" or the exact fallback/primary sheet
-    if (!/^Budget \d{4}$/.test(shName) && shName !== CONFIG.SHEET_NAME_PREFIX.trim() && shName !== CONFIG.FALLBACK_SHEET_NAME) continue;
+  for (var i = 0; i < values.length; i++) {
+    var rowValues = values[i];
+    var rawDate = rowValues[dateCol];
+    if (rawDate === null || rawDate === undefined || String(rawDate).trim() === "") continue;
 
-    var lastRow = sh.getLastRow();
-    if (lastRow < startRow) continue;
+    var desc = String(rowValues[descCol] || "").trim();
+    var cat = String(rowValues[catCol] || "").trim();
+    var fromVal = String(rowValues[fromCol] || "").trim();
+    var toVal = String(rowValues[toCol] || "").trim();
+    var rawM = colMValues[i] ? colMValues[i][0] : false;
+    var isSkip = parseBooleanSkip(rawM);
+    var amt = parseAmount(rowValues[amtCol]);
 
-    var nextRow = findNextAvailableRow(sh);
-    var lastPopRow = nextRow - 1;
-    if (lastPopRow < startRow) continue;
-
-    var numRows = lastPopRow - startRow + 1;
-    var values = sh.getRange(startRow, 1, numRows, CONFIG.MAX_COL).getValues();
-    var skipCol = getSkipColumnIndex(sh);
-    var colMValues = sh.getRange(startRow, skipCol, numRows, 1).getValues();
-
-    for (var i = 0; i < values.length; i++) {
-      var rowValues = values[i];
-      var rawDate = rowValues[dateCol];
-      if (rawDate === null || rawDate === undefined || String(rawDate).trim() === "") continue;
-
-      var desc = String(rowValues[descCol] || "").trim();
-      var cat = String(rowValues[catCol] || "").trim();
-      var fromVal = String(rowValues[fromCol] || "").trim();
-      var toVal = String(rowValues[toCol] || "").trim();
-      var rawM = colMValues[i] ? colMValues[i][0] : false;
-      var isSkip = parseBooleanSkip(rawM);
-      var amt = parseAmount(rowValues[amtCol]);
-
-      var dateStr = "";
-      var dateObj = null;
-      if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
-        dateStr = Utilities.formatDate(rawDate, tz, "yyyy-MM-dd");
-        dateObj = rawDate;
-      } else if (rawDate) {
-        dateStr = formatComparableDate(rawDate, tz);
-        try {
-          dateObj = parseDateInput(rawDate);
-        } catch (e) {
-          dateObj = new Date(dateStr);
-        }
+    var dateStr = "";
+    var dateObj = null;
+    if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
+      dateStr = Utilities.formatDate(rawDate, tz, "yyyy-MM-dd");
+      dateObj = rawDate;
+    } else if (rawDate) {
+      dateStr = formatComparableDate(rawDate, tz);
+      try {
+        dateObj = parseDateInput(rawDate);
+      } catch (e) {
+        dateObj = new Date(dateStr);
       }
-
-      var rowNumber = startRow + i;
-      allList.push({
-        id: shName.replace(/[^a-zA-Z0-9]/g, "") + "_" + rowNumber + "_" + (desc || "tx").replace(/[^a-zA-Z0-9]/g, ""),
-        sheetName: shName,
-        row: rowNumber,
-        date: dateStr,
-        description: desc || "Untitled",
-        category: cat,
-        from: fromVal,
-        to: toVal,
-        amount: amt,
-        skip: isSkip,
-        timestamp: (dateObj && !isNaN(dateObj.getTime())) ? dateObj.getTime() : 0
-      });
     }
+
+    var rowNumber = startRow + i;
+    allList.push({
+      id: shName.replace(/[^a-zA-Z0-9]/g, "") + "_" + rowNumber + "_" + (desc || "tx").replace(/[^a-zA-Z0-9]/g, ""),
+      sheetName: shName,
+      row: rowNumber,
+      date: dateStr,
+      description: desc || "Untitled",
+      category: cat,
+      from: fromVal,
+      to: toVal,
+      amount: amt,
+      skip: isSkip,
+      timestamp: (dateObj && !isNaN(dateObj.getTime())) ? dateObj.getTime() : 0
+    });
   }
 
   // Sort descending by date (newest first). If same date, sort by row descending
   allList.sort(function(a, b) {
     if (b.timestamp !== a.timestamp) {
       return b.timestamp - a.timestamp;
-    }
-    if (a.sheetName !== b.sheetName) {
-      return b.sheetName.localeCompare(a.sheetName);
     }
     return b.row - a.row;
   });
@@ -902,39 +881,9 @@ function editTransaction(data) {
     };
   }
 
-  // Case 2: Date changed to a different year sheet
-  var newSheet = getTargetSheet(updated.date);
-  if (newSheet.getName() !== sheet.getName()) {
-    var rawOldM2 = colMValues[targetIndex] ? colMValues[targetIndex][0] : false;
-    var targetSkip2 = (updated && updated.skip !== undefined) ? Boolean(updated.skip) : (rawOldM2 === true || String(rawOldM2).toLowerCase() === "true" || rawOldM2 === 1);
-
-    allRows.splice(targetIndex, 1);
-    colMValues.splice(targetIndex, 1);
-    compactAndWriteRows(sheet, allRows, colMValues, count, skipCol);
-
-    var addRes = appendTransaction({
-      date: updated.date,
-      description: newDescVal,
-      category: newCatVal,
-      from: newFromVal,
-      to: newToVal,
-      amount: newAmountVal,
-      skip: targetSkip2
-    });
-
-    return {
-      success: true,
-      message: "Transaction moved from " + sheet.getName() + " to " + newSheet.getName(),
-      sheetName: newSheet.getName(),
-      row: addRes.row,
-      moved: true,
-      recentTransactions: getRecentTransactionsFromSheet(newSheet)
-    };
-  }
-
-  // Case 3: Date changed within the same sheet
-  var rawOldM3 = colMValues[targetIndex] ? colMValues[targetIndex][0] : false;
-  var targetSkip3 = (updated && updated.skip !== undefined) ? Boolean(updated.skip) : parseBooleanSkip(rawOldM3);
+  // Case 2: Date changed (relocate chronologically within Transactions)
+  var rawOldM = colMValues[targetIndex] ? colMValues[targetIndex][0] : false;
+  var targetSkip = (updated && updated.skip !== undefined) ? Boolean(updated.skip) : parseBooleanSkip(rawOldM);
 
   allRows.splice(targetIndex, 1);
   colMValues.splice(targetIndex, 1);
@@ -955,13 +904,13 @@ function editTransaction(data) {
   }
 
   allRows.splice(insertIndex, 0, newRowValues);
-  colMValues.splice(insertIndex, 0, [targetSkip3]);
+  colMValues.splice(insertIndex, 0, [targetSkip]);
 
   sheet.getRange(startRow, 1, allRows.length, maxCol).setValues(allRows);
   sheet.getRange(startRow, skipCol, colMValues.length, 1).setValues(colMValues);
   sheet.getRange(startRow, CONFIG.COL.DATE, allRows.length, 1).setNumberFormat("dd mmm yyyy");
   sheet.getRange(startRow, CONFIG.COL.AMOUNT, allRows.length, 1).setNumberFormat("$#,##0.00");
-  setCellSkipState(sheet.getRange(startRow + insertIndex, skipCol), targetSkip3);
+  setCellSkipState(sheet.getRange(startRow + insertIndex, skipCol), targetSkip);
   clearTransactionBorders(sheet);
   SpreadsheetApp.flush();
 
@@ -1126,26 +1075,25 @@ function batchProcessTransactions(data) {
   }
 
   var processedCount = 0;
-  var addsBySheet = {}; // sName -> { sheet, rows }
+  var sheet = getTargetSheet();
+  var pendingAdds = [];
 
-  function flushAddsForSheet(sheetInfo) {
-    if (!sheetInfo || !sheetInfo.rows || sheetInfo.rows.length === 0) return;
-    var sheet = sheetInfo.sheet;
-    var rows = sheetInfo.rows;
+  function flushPendingAdds() {
+    if (pendingAdds.length === 0) return;
     var targetRow = findNextAvailableRow(sheet);
     var maxCol = CONFIG.MAX_COL;
-    
+
     var matrix = [];
     var matrixM = [];
     var hasAnySkip = false;
-    for (var r = 0; r < rows.length; r++) {
-      var it = rows[r];
+    for (var r = 0; r < pendingAdds.length; r++) {
+      var it = pendingAdds[r];
       matrix.push([it.dateVal, it.descVal, it.catVal, it.fromVal, it.toVal, it.amountVal]);
       var s = Boolean(it.skip);
       if (s) hasAnySkip = true;
       matrixM.push([s ? true : ""]);
     }
-    
+
     var skipCol = getSkipColumnIndex(sheet);
     sheet.getRange(targetRow, 1, matrix.length, maxCol).setValues(matrix);
     sheet.getRange(targetRow, CONFIG.COL.DATE, matrix.length, 1).setNumberFormat("dd mmm yyyy");
@@ -1153,40 +1101,27 @@ function batchProcessTransactions(data) {
     if (hasAnySkip) {
       sheet.getRange(targetRow, skipCol, matrixM.length, 1).setValues(matrixM);
     }
-    for (var mr = 0; mr < rows.length; mr++) {
-      setCellSkipState(sheet.getRange(targetRow + mr, skipCol), rows[mr].skip);
+    for (var mr = 0; mr < pendingAdds.length; mr++) {
+      setCellSkipState(sheet.getRange(targetRow + mr, skipCol), pendingAdds[mr].skip);
     }
     clearTransactionBorders(sheet);
-    sheetInfo.rows = [];
+    pendingAdds = [];
   }
 
   for (var i = 0; i < items.length; i++) {
     var it = items[i];
     var isUndo = it.action === "undo" || it.action === "delete";
     var isEdit = it.action === "edit" || it.action === "update";
-    
+
     if (isUndo) {
-      for (var sName in addsBySheet) {
-        flushAddsForSheet(addsBySheet[sName]);
-      }
+      flushPendingAdds();
       deleteLastMatchingTransaction(it);
       processedCount++;
     } else if (isEdit) {
-      for (var sName in addsBySheet) {
-        flushAddsForSheet(addsBySheet[sName]);
-      }
+      flushPendingAdds();
       editTransaction(it);
       processedCount++;
     } else {
-      var sheet = getTargetSheet(it.date);
-      var sheetName = sheet.getName();
-      if (!addsBySheet[sheetName]) {
-        addsBySheet[sheetName] = {
-          sheet: sheet,
-          rows: []
-        };
-      }
-      
       var dateVal = parseDateInput(it.date);
       var descVal = it.description ? String(it.description).trim() : "";
       var catVal = it.category ? String(it.category).trim() : "";
@@ -1196,7 +1131,7 @@ function batchProcessTransactions(data) {
       if (isNaN(amountVal)) amountVal = 0.00;
 
       var hasSkip = it.skip !== undefined ? Boolean(it.skip) : false;
-      addsBySheet[sheetName].rows.push({
+      pendingAdds.push({
         dateVal: dateVal,
         descVal: descVal,
         catVal: catVal,
@@ -1209,18 +1144,14 @@ function batchProcessTransactions(data) {
     }
   }
 
-  for (var sName in addsBySheet) {
-    flushAddsForSheet(addsBySheet[sName]);
-  }
-
+  flushPendingAdds();
   SpreadsheetApp.flush();
 
-  var primarySheet = getTargetSheet();
   return {
     success: true,
     processedCount: processedCount,
     message: "Processed " + processedCount + " transactions in batch.",
-    recentTransactions: getRecentTransactionsFromSheet(primarySheet)
+    recentTransactions: getRecentTransactionsFromSheet(sheet)
   };
 }
 
@@ -1231,7 +1162,7 @@ function doGet(e) {
   try {
     var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action).toLowerCase() : "";
     if (action === "recent" || action === "getrecent") {
-      var targetSheet = getTargetSheet(e && e.parameter ? e.parameter.date : null);
+      var targetSheet = getTargetSheet();
       var recent = getRecentTransactionsFromSheet(targetSheet, CONFIG.RECENT_LIMIT);
       return createJsonResponse({
         success: true,

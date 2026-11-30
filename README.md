@@ -15,7 +15,7 @@ Budget is built for quick, simple expense logging on your phone:
 - **Quick Fill Wheel**: Spin through frequent purchases to auto-fill saved amounts, categories, and account tags.
 - **Recent Transactions & Editing**: Pulls your recent entries right from your sheet. You can view, edit, or delete any recent transaction directly from your phone.
 - **Offline Support**: If you don't have cell service or Wi-Fi, transactions are saved locally on your phone and automatically sent to your sheet once you're back online.
-- **Multi-Year Tracking**: Uses separate yearly tabs so you can keep logging year after year without breaking formulas.
+- **Continuous Ledger**: All transactions live in a single unified ledger tab (`Transactions`) across all years, keeping formulas simple and changes synchronized in one place.
 
 ---
 
@@ -100,7 +100,7 @@ You can install the app to run fullscreen like a normal phone app:
 
 Here is a guide on what you can safely change in your sheet and app, and what you should leave alone so formulas and syncing don't break.
 
-### 1. Active Budget Sheet (`Budget {Year}`, e.g., `Budget 2026`)
+### 1. Unified Ledger Sheet (`Transactions` Tab)
 
 #### Columns A through F: Transaction Data
 These columns store your actual transactions: Date (A), Description (B), Category (C), From (D), To (E), and Amount (F).
@@ -145,27 +145,7 @@ Your mobile app dropdown options come from the native table titled **`CategoryTo
 
 ---
 
-### 3. Adding a New Budget Year
-
-When a new year starts, you don't need to overwrite your old transactions:
-
-1. In your sheet, click the sheet menu in the bottom-left (**All Sheets**) to see hidden sheets.
-2. Find the hidden **Budget Template** sheet.
-3. Right-click the tab and select **Duplicate**.
-4. Rename the new tab to `Budget {Year}` (for example, `Budget 2027`).
-5. In cell `A2` of the new sheet, enter `01 Jan {Year}` (e.g., `01 Jan 2027`).
-6. The template formulas will automatically detect the year, check the previous year (`YEAR($A$2) - 1`), and pull forward all closing balances.
-
----
-
-### 4. Hidden Sheets
-
-- **`AllData` Sheet**: Do not edit or delete cells in `AllData`. It runs background calculations that pull together data from all your yearly tabs for dashboard charts. Changing it manually will break dashboard formulas.
-- **`Budget Template`**: The master template for creating new years. Keep its formulas intact.
-
----
-
-### 5. Mobile App Customizations
+### 3. Mobile App Customizations
 
 - **Quick Fill Wheel**: Tap the star or edit icon to make, edit, or reorder presets for common purchases. You can export and import your presets as text in Settings to move them between devices.
 - **Default Selections**: In Settings, pick your most common Category, From, and To selections so you usually only have to type the amount.
