@@ -81,6 +81,15 @@
     queueStatusText: document.getElementById("queueStatusText"),
     btnSyncQueueNow: document.getElementById("btnSyncQueueNow"),
     btnOpenRecent: document.getElementById("btnOpenRecent"),
+    btnOpenBalances: document.getElementById("btnOpenBalances"),
+    balancesModal: document.getElementById("balancesModal"),
+    btnRefreshBalances: document.getElementById("btnRefreshBalances"),
+    btnCloseBalances: document.getElementById("btnCloseBalances"),
+    balancesHeroContainer: document.getElementById("balancesHeroContainer"),
+    balancesHeroAmount: document.getElementById("balancesHeroAmount"),
+    balancesHeroSub: document.getElementById("balancesHeroSub"),
+    balancesList: document.getElementById("balancesList"),
+    balancesSyncText: document.getElementById("balancesSyncText"),
     recentModal: document.getElementById("recentModal"),
     btnRefreshRecent: document.getElementById("btnRefreshRecent"),
     btnUndoRecent: document.getElementById("btnUndoRecent"),
@@ -184,6 +193,7 @@
     );
     const isBottomSheetModalOpen = [
       elements.recentModal,
+      elements.balancesModal,
       elements.settingsModal,
       elements.quickFillSettingsModal,
       elements.transactionEditorModal,
@@ -948,6 +958,160 @@
     }
   }
 
+  // ==========================================================================
+  // Account Balances Screen Logic
+  // ==========================================================================
+  let accountBalancesData = null;
+  let isFetchingBalances = false;
+
+  function loadCachedBalances() {
+    try {
+      const cached = localStorage.getItem("budget_account_balances");
+      if (cached) {
+        accountBalancesData = JSON.parse(cached);
+      }
+    } catch (e) {
+      console.warn("Failed to parse cached balances", e);
+    }
+  }
+
+  function formatBalanceCurrency(num) {
+    if (typeof num !== "number" || isNaN(num)) num = 0;
+    const absVal = Math.abs(num).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    return num < 0 ? `-$${absVal}` : `$${absVal}`;
+  }
+
+  function renderBalancesUI() {
+    if (!elements.balancesList) return;
+
+    if (!accountBalancesData || !Array.isArray(accountBalancesData.accounts) || accountBalancesData.accounts.length === 0) {
+      if (elements.balancesHeroContainer) elements.balancesHeroContainer.style.display = "none";
+      elements.balancesList.innerHTML = `
+        <div class="recent-empty">
+          <div style="font-size: 15px; font-weight: 600; color: #ffffff; margin-bottom: 4px;">No Balances Available</div>
+          <div style="font-size: 12px; color: var(--text-muted);">Tap the refresh button above to sync account balances from your sheet.</div>
+        </div>
+      `;
+      return;
+    }
+
+    const data = accountBalancesData;
+
+    // Hero Card: if netWorth is present
+    if (elements.balancesHeroContainer && data.netWorth !== null && data.netWorth !== undefined) {
+      elements.balancesHeroContainer.style.display = "block";
+      if (elements.balancesHeroAmount) {
+        elements.balancesHeroAmount.textContent = formatBalanceCurrency(data.netWorth);
+        elements.balancesHeroAmount.className = "balances-hero-amount" + (data.netWorth < 0 ? " negative" : "");
+      }
+      if (elements.balancesHeroSub) {
+        const rowText = data.asOfRow ? `As of row ${data.asOfRow}` : "As of latest transaction";
+        elements.balancesHeroSub.textContent = rowText;
+      }
+    } else if (elements.balancesHeroContainer) {
+      elements.balancesHeroContainer.style.display = "none";
+    }
+
+    // List of individual accounts (separate from Hero if Net Worth column exists)
+    const listAccounts = data.accounts.filter(acc => !acc.isNetWorth);
+    const displayList = listAccounts.length > 0 ? listAccounts : data.accounts;
+
+    elements.balancesList.innerHTML = displayList.map(acc => {
+      const isNegative = acc.balance < 0;
+      const amountClass = isNegative ? "balance-amount negative" : "balance-amount positive";
+      const cleanName = String(acc.name || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const cleanCol = String(acc.column || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return `
+        <div class="balance-item">
+          <div class="balance-info">
+            <div class="balance-name-row">
+              <span class="balance-name">${cleanName}</span>
+              <span class="balance-col-tag">Col ${cleanCol}</span>
+            </div>
+          </div>
+          <span class="${amountClass}">${formatBalanceCurrency(acc.balance)}</span>
+        </div>
+      `;
+    }).join("");
+
+    if (elements.balancesSyncText) {
+      if (data.updatedAt) {
+        try {
+          const d = new Date(data.updatedAt);
+          const timeStr = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+          elements.balancesSyncText.textContent = `Synced today at ${timeStr}`;
+        } catch (e) {
+          elements.balancesSyncText.textContent = "Synced from Sheet";
+        }
+      } else {
+        elements.balancesSyncText.textContent = "Synced from Sheet";
+      }
+    }
+  }
+
+  async function fetchAccountBalances(showFeedback = false) {
+    if (!state.scriptUrl) {
+      if (showFeedback) showToast("Please configure Google Script URL in Settings.", "error");
+      return;
+    }
+    if (!navigator.onLine) {
+      if (showFeedback) showToast("Offline: showing cached balances.", "info");
+      return;
+    }
+    if (isFetchingBalances) return;
+
+    isFetchingBalances = true;
+    if (elements.btnRefreshBalances) {
+      elements.btnRefreshBalances.classList.add("spinning");
+    }
+
+    try {
+      const url = `${state.scriptUrl}${state.scriptUrl.includes("?") ? "&" : "?"}action=balances&t=${Date.now()}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data && data.success && Array.isArray(data.accounts)) {
+        accountBalancesData = data;
+        localStorage.setItem("budget_account_balances", JSON.stringify(data));
+        renderBalancesUI();
+        if (showFeedback) showToast(`Synced balances for ${data.accounts.length} accounts`, "success");
+      } else if (data && data.categories) {
+        if (showFeedback) showToast("Please update Google Apps Script to enable balances.", "info");
+      } else if (showFeedback) {
+        showToast("Could not retrieve balances from sheet.", "info");
+      }
+    } catch (err) {
+      console.warn("Error fetching account balances:", err);
+      if (showFeedback) showToast("Could not sync balances (offline?)", "error");
+    } finally {
+      isFetchingBalances = false;
+      if (elements.btnRefreshBalances) {
+        elements.btnRefreshBalances.classList.remove("spinning");
+      }
+    }
+  }
+
+  function openBalancesModal() {
+    haptic(12);
+    loadCachedBalances();
+    renderBalancesUI();
+    if (elements.balancesModal) {
+      elements.balancesModal.classList.add("open");
+      syncSystemBarColors();
+    }
+    fetchAccountBalances(false);
+  }
+
+  function closeBalancesModal() {
+    haptic(12);
+    if (elements.balancesModal) {
+      elements.balancesModal.classList.remove("open");
+      syncSystemBarColors();
+    }
+  }
+
   function createTransactionRow(item) {
     const row = document.createElement("div");
     row.className = "recent-item";
@@ -1070,6 +1234,9 @@
 
           setTimeout(() => {
             fetchRecentTransactionsFromSheet();
+            if (elements.balancesModal && elements.balancesModal.classList.contains("open")) {
+              fetchAccountBalances(false);
+            }
           }, 1500);
         } catch (e) {
           console.warn("Could not dispatch undo to sheet, queueing offline:", e);
@@ -1596,6 +1763,25 @@
     elements.recentModal.addEventListener("click", (e) => {
       if (e.target === elements.recentModal) {
         closeRecentModal();
+      }
+    });
+  }
+
+  if (elements.btnOpenBalances) {
+    elements.btnOpenBalances.addEventListener("click", openBalancesModal);
+  }
+  if (elements.btnCloseBalances) {
+    elements.btnCloseBalances.addEventListener("click", closeBalancesModal);
+  }
+  if (elements.btnRefreshBalances) {
+    elements.btnRefreshBalances.addEventListener("click", () => {
+      fetchAccountBalances(true);
+    });
+  }
+  if (elements.balancesModal) {
+    elements.balancesModal.addEventListener("click", (e) => {
+      if (e.target === elements.balancesModal) {
+        closeBalancesModal();
       }
     });
   }
@@ -2447,6 +2633,9 @@
             fetchRecentTransactionsFromSheet();
             if (elements.allTransactionsModal && elements.allTransactionsModal.classList.contains("open")) {
               fetchAllTransactionsFromSheet(false);
+            }
+            if (elements.balancesModal && elements.balancesModal.classList.contains("open")) {
+              fetchAccountBalances(false);
             }
           }, 1500);
         } catch (e) {

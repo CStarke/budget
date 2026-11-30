@@ -1156,11 +1156,122 @@ function batchProcessTransactions(data) {
 }
 
 /**
+ * Converts a 1-based column index to spreadsheet letter(s) (e.g. 1 -> A, 7 -> G, 27 -> AA).
+ */
+function colIndexToLetter(colIndex) {
+  var letter = "";
+  while (colIndex > 0) {
+    var temp = (colIndex - 1) % 26;
+    letter = String.fromCharCode(temp + 65) + letter;
+    colIndex = Math.floor((colIndex - temp - 1) / 26);
+  }
+  return letter;
+}
+
+/**
+ * Dynamically fetches account balances from Column G (7) up to the column before "X".
+ * Headers are retrieved from Row 1.
+ * Balances are read from the latest active transaction row (minimum Row 2).
+ */
+function getAccountBalances(sheet) {
+  sheet = sheet || getTargetSheet();
+  if (!sheet) {
+    return { success: false, error: "Sheet not found." };
+  }
+
+  var skipCol = getSkipColumnIndex(sheet); // e.g. 13 for Column M
+  var startCol = 7; // Column G
+  var endCol = Math.max(startCol, skipCol - 1);
+  var numCols = endCol - startCol + 1;
+
+  // Read headers from Row 1
+  var headerValues = sheet.getRange(1, startCol, 1, numCols).getValues()[0];
+
+  // Find the latest transaction row based on Column A (Date)
+  var nextRow = findNextAvailableRow(sheet);
+  var lastTxRow = Math.max(2, nextRow - 1);
+
+  // Read balances at lastTxRow
+  var balanceValues = sheet.getRange(lastTxRow, startCol, 1, numCols).getValues()[0];
+
+  var accounts = [];
+  var netWorth = null;
+
+  for (var i = 0; i < numCols; i++) {
+    var colIdx = startCol + i;
+    var colLetter = colIndexToLetter(colIdx);
+    var name = String(headerValues[i] || "").trim() || ("Column " + colLetter);
+
+    var rawVal = balanceValues[i];
+    // If empty or non-numeric at lastTxRow, scan upwards to find latest numeric entry
+    if (rawVal === "" || rawVal === null || rawVal === undefined || isNaN(Number(rawVal))) {
+      if (lastTxRow > 2) {
+        var colColValues = sheet.getRange(2, colIdx, lastTxRow - 1, 1).getValues();
+        for (var r = colColValues.length - 1; r >= 0; r--) {
+          var checkVal = colColValues[r][0];
+          if (checkVal !== "" && checkVal !== null && checkVal !== undefined && !isNaN(Number(checkVal))) {
+            rawVal = checkVal;
+            break;
+          }
+        }
+      }
+    }
+
+    var numVal = (rawVal !== "" && rawVal !== null && rawVal !== undefined && !isNaN(Number(rawVal)))
+      ? Math.round(Number(rawVal) * 100) / 100
+      : 0;
+
+    var lowerName = name.toLowerCase();
+    var isNetWorth = lowerName === "total net worth" || lowerName === "net worth" || lowerName === "total";
+
+    var accountItem = {
+      name: name,
+      column: colLetter,
+      columnIndex: colIdx,
+      balance: numVal,
+      isNetWorth: isNetWorth
+    };
+
+    if (isNetWorth && netWorth === null) {
+      netWorth = numVal;
+    }
+
+    accounts.push(accountItem);
+  }
+
+  // If no explicit net worth column found, calculate sum of accounts
+  if (netWorth === null) {
+    var calculatedSum = 0;
+    for (var a = 0; a < accounts.length; a++) {
+      if (!accounts[a].isNetWorth) {
+        calculatedSum += accounts[a].balance;
+      }
+    }
+    netWorth = Math.round(calculatedSum * 100) / 100;
+  }
+
+  return {
+    success: true,
+    sheetName: sheet.getName(),
+    asOfRow: lastTxRow,
+    updatedAt: new Date().toISOString(),
+    netWorth: netWorth,
+    accounts: accounts
+  };
+}
+
+/**
  * GET endpoint.
  */
 function doGet(e) {
   try {
     var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action).toLowerCase() : "";
+    if (action === "balances" || action === "getbalances") {
+      var targetSheet = getTargetSheet();
+      var balances = getAccountBalances(targetSheet);
+      return createJsonResponse(balances);
+    }
+
     if (action === "recent" || action === "getrecent") {
       var targetSheet = getTargetSheet();
       var recent = getRecentTransactionsFromSheet(targetSheet, CONFIG.RECENT_LIMIT);

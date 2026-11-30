@@ -60,6 +60,13 @@
         </div>
       </div>
       <div class="header-actions">
+        <button class="icon-btn" id="btnOpenBalances" aria-label="Account Balances" title="Account Balances">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/>
+            <path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/>
+            <path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>
+          </svg>
+        </button>
         <button class="icon-btn" id="btnOpenSettings" aria-label="Settings" title="Settings">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
@@ -530,6 +537,40 @@
         <div style="display: flex; gap: 8px; margin-top: 20px;">
           <button type="button" class="btn-save-settings" id="btnSaveQuickFillOption" style="flex: 1; margin: 0;">Save Option</button>
           <button type="button" class="btn-delete-option" id="btnDeleteQuickFillOption" style="display: none;">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Account Balances Modal Bottom Sheet -->
+    <div class="modal-overlay" id="balancesModal">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <h2 class="modal-title">Account Balances</h2>
+            <button class="btn-refresh-recent" id="btnRefreshBalances" title="Refresh from Sheet" aria-label="Refresh from Sheet">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"/>
+              </svg>
+            </button>
+          </div>
+          <button class="btn-close" id="btnCloseBalances" aria-label="Close">&times;</button>
+        </div>
+
+        <!-- Hero Net Worth Card -->
+        <div id="balancesHeroContainer" class="balances-hero-card" style="display: none;">
+          <div class="balances-hero-label">Total Net Worth</div>
+          <div class="balances-hero-amount" id="balancesHeroAmount">$0.00</div>
+          <div class="balances-hero-sub" id="balancesHeroSub">As of latest transaction</div>
+        </div>
+
+        <!-- Accounts Scrollable List -->
+        <div class="balances-list" id="balancesList">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <!-- Sync Info Footer -->
+        <div class="balances-footer">
+          <span class="balances-sync-text" id="balancesSyncText">Not synced yet</span>
         </div>
       </div>
     </div>
