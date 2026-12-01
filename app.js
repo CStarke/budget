@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v116";
+  const APP_VERSION = "v117";
 
   // Centralized Storage Keys, Limits & Timings
   const STORAGE_KEYS = {
@@ -28,8 +28,12 @@
     recentTxs: "budget_recent_txs",
     accountBalances: "budget_account_balances",
     quickFill: "budget_quick_fill_options",
-    allTxs: "budget_all_txs"
+    allTxs: "budget_all_txs",
+    lastSyncAckAt: "budget_last_sync_ack_at"
   };
+
+  const SYNC_STATE_CACHE = "budget-sync-state-v1";
+  const SYNC_STATE_KEY = "./__sync_state__.json";
 
   const LIMITS = {
     MAX_CENTS: 99999999,
@@ -44,7 +48,9 @@
     POST_WRITE_REFRESH_MS: 1500,
     EASTER_EGG_MS: 2000,
     SEARCH_DEBOUNCE_MS: 150,
-    BURST_BTN_MS: 500
+    BURST_BTN_MS: 500,
+    SW_ACK_TIMEOUT_MS: 300,
+    SW_SYNC_TIMEOUT_MS: 25000
   };
 
   const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -728,22 +734,174 @@
   let isFetchingRecent = false;
   let isFetchingBalances = false;
   let isFetchingAllTx = false;
+  let isReconcilingBootSync = false;
   let inFlightQueueIds = new Set();
+  const pendingSWSyncRequests = new Map();
+  let swMessageListenerBound = false;
 
   function buildScriptUrl(action) {
     const sep = state.scriptUrl.includes("?") ? "&" : "?";
     return `${state.scriptUrl}${sep}action=${encodeURIComponent(action)}&t=${Date.now()}`;
   }
 
-  function postToScript(payload) {
+  function applyServerSyncResponse(data, { allowRecentOverride = true } = {}) {
+    if (!data || typeof data !== "object") return;
+    if (data.sheetName) {
+      state.sheetName = data.sheetName;
+      writeStorage(STORAGE_KEYS.sheetName, data.sheetName);
+    }
+    if (allowRecentOverride && Array.isArray(data.recentTransactions)) {
+      saveRecentTransactions(data.recentTransactions);
+      reconcileAllTransactionsWithRecent(data.recentTransactions);
+      if (elements.recentModal?.classList.contains("open")) renderRecentList();
+    }
+    if (data.balances?.success && Array.isArray(data.balances.accounts)) {
+      accountBalancesData = data.balances;
+      writeJsonStorage(STORAGE_KEYS.accountBalances, data.balances);
+      renderBalancesUI();
+    }
+  }
+
+  function ensureSWMessageListener() {
+    if (swMessageListenerBound || !("serviceWorker" in navigator) || !navigator.serviceWorker?.addEventListener) return;
+    swMessageListenerBound = true;
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      const msg = event.data;
+      if (!msg || !msg.requestId) return;
+      const pending = pendingSWSyncRequests.get(msg.requestId);
+
+      if (msg.type === "SYNC_BATCH_ACK") {
+        if (pending && !pending.acked) {
+          pending.acked = true;
+          clearTimeout(pending.ackTimer);
+        }
+        return;
+      }
+
+      if (msg.type === "SYNC_BATCH_RESULT") {
+        if (pending) {
+          clearTimeout(pending.ackTimer);
+          clearTimeout(pending.resultTimer);
+          pendingSWSyncRequests.delete(msg.requestId);
+          if (msg.ok) pending.resolve(msg.data);
+          else pending.reject(new Error(msg.error || "Service worker sync failed"));
+          return;
+        }
+        if (msg.ok && Array.isArray(msg.batchIds)) {
+          const settledIds = new Set(msg.batchIds);
+          const remaining = getOfflineQueue().filter((it) => !settledIds.has(it.id));
+          saveOfflineQueue(remaining);
+          msg.batchIds.forEach((id) => inFlightQueueIds.delete(id));
+          isReconcilingBootSync = false;
+          updateQueueUI(true);
+          applyServerSyncResponse(msg.data);
+          writeStorage(STORAGE_KEYS.lastSyncAckAt, String(Date.now()));
+          if (remaining.length === 0) {
+            updateStatus("online", `Connected: ${state.sheetName || "Transactions"}`);
+          }
+        }
+      }
+    });
+  }
+
+  async function reconcileSWBackgroundState(epochAtStart = localMutationEpoch) {
+    if (typeof caches === "undefined" || !caches?.open) {
+      return { removedCount: 0, remainingCount: getOfflineQueue().length };
+    }
+    try {
+      const cache = await caches.open(SYNC_STATE_CACHE);
+      const res = await cache.match(SYNC_STATE_KEY);
+      if (!res) return { removedCount: 0, remainingCount: getOfflineQueue().length };
+
+      const syncState = await res.json();
+      if (!syncState || typeof syncState !== "object") {
+        return { removedCount: 0, remainingCount: getOfflineQueue().length };
+      }
+
+      const confirmedIds = new Set(
+        (Array.isArray(syncState.confirmedIds) ? syncState.confirmedIds : [])
+          .map((entry) => (typeof entry === "string" ? entry : entry?.id))
+          .filter(Boolean)
+      );
+
+      const queue = getOfflineQueue();
+      const remainingQueue = queue.filter((it) => !confirmedIds.has(it.id));
+      const removedCount = queue.length - remainingQueue.length;
+      if (removedCount > 0) saveOfflineQueue(remainingQueue);
+
+      const lastAckAt = parseInt(readStorage(STORAGE_KEYS.lastSyncAckAt, "0"), 10) || 0;
+      const confirmedAt = Number(syncState.confirmedAt) || 0;
+      if (confirmedAt > lastAckAt && epochAtStart === localMutationEpoch && remainingQueue.length === 0) {
+        applyServerSyncResponse(syncState);
+        writeStorage(STORAGE_KEYS.lastSyncAckAt, String(confirmedAt));
+      }
+      return { removedCount, remainingCount: remainingQueue.length, syncState };
+    } catch (err) {
+      console.warn("Could not reconcile background sync state:", err);
+      return { removedCount: 0, remainingCount: getOfflineQueue().length };
+    }
+  }
+
+  async function postToScript(payload) {
     const body = JSON.stringify(payload);
-    return fetch(state.scriptUrl, {
+    const response = await fetch(state.scriptUrl, {
       method: "POST",
-      mode: "no-cors",
+      mode: "cors",
+      redirect: "follow",
       // Keep sync alive across mobile PWA close/backgrounding (within browser 64KB keepalive cap)
       keepalive: body.length <= 60000,
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = typeof response.json === "function" ? await response.json() : { success: true };
+    if (data && data.success === false) {
+      throw new Error(data.error || "Google Apps Script returned an error");
+    }
+    return data;
+  }
+
+  function dispatchScriptWrite(payload, batchIds = []) {
+    const controller = ("serviceWorker" in navigator) ? navigator.serviceWorker?.controller : null;
+    const body = JSON.stringify(payload);
+    if (!controller || body.length > 60000) {
+      return postToScript(payload);
+    }
+
+    ensureSWMessageListener();
+    const requestId = generateId("sw");
+
+    return new Promise((resolve, reject) => {
+      const ackTimer = setTimeout(() => {
+        const entry = pendingSWSyncRequests.get(requestId);
+        if (!entry || entry.acked) return;
+        clearTimeout(entry.resultTimer);
+        pendingSWSyncRequests.delete(requestId);
+        // Active SW is an older version or unresponsive; fall back to direct fetch
+        postToScript(payload).then(resolve, reject);
+      }, TIMINGS.SW_ACK_TIMEOUT_MS);
+
+      const resultTimer = setTimeout(() => {
+        if (!pendingSWSyncRequests.has(requestId)) return;
+        pendingSWSyncRequests.delete(requestId);
+        reject(new Error("Background sync timed out"));
+      }, TIMINGS.SW_SYNC_TIMEOUT_MS);
+
+      pendingSWSyncRequests.set(requestId, { acked: false, ackTimer, resultTimer, resolve, reject });
+      try {
+        controller.postMessage({
+          type: "SYNC_BATCH",
+          requestId,
+          scriptUrl: state.scriptUrl,
+          payload,
+          batchIds
+        });
+      } catch (err) {
+        clearTimeout(ackTimer);
+        clearTimeout(resultTimer);
+        pendingSWSyncRequests.delete(requestId);
+        postToScript(payload).then(resolve, reject);
+      }
     });
   }
 
@@ -829,8 +987,12 @@
     return queue.length;
   }
 
-  function updateQueueUI() {
-    const count = getOfflineQueue().length;
+  function updateQueueUI(forceShowAll = false) {
+    const queue = getOfflineQueue();
+    const visibleItems = (isReconcilingBootSync && !forceShowAll && navigator.onLine)
+      ? queue.filter((it) => !it.dispatchedOnUnload)
+      : queue;
+    const count = visibleItems.length;
     if (elements.queueBadge) {
       elements.queueBadge.style.display = count > 0 ? "inline-flex" : "none";
       if (count > 0 && elements.queueCount) elements.queueCount.textContent = count;
@@ -864,42 +1026,55 @@
     };
   }
 
-  async function processOfflineQueue(showNotification = false) {
+  async function processOfflineQueue(showNotification = false, { silent = false } = {}) {
     if (isSyncingQueue || !state.scriptUrl) return;
 
     const queue = getOfflineQueue();
     if (!queue.length) {
-      updateQueueUI();
+      isReconcilingBootSync = false;
+      updateQueueUI(true);
       return;
     }
     if (!navigator.onLine) {
+      isReconcilingBootSync = false;
+      updateQueueUI(true);
       if (showNotification) showToast("Still offline. Will sync when connection returns.", "error");
       return;
     }
 
     isSyncingQueue = true;
-    updateStatus("syncing", `Syncing queue (${queue.length})...`);
+    const allDispatchedOnly = queue.every((it) => it.dispatchedOnUnload);
+    if (!silent && !allDispatchedOnly) {
+      updateStatus("syncing", `Syncing queue (${queue.length})...`);
+    }
 
+    const epochAtStart = localMutationEpoch;
     const batchItems = [...queue];
     const batchIds = new Set(batchItems.map((it) => it.id));
+    const batchIdList = Array.from(batchIds);
     inFlightQueueIds = new Set(batchIds);
     const payload = buildBatchPayload(batchItems);
 
     try {
-      await postToScript(payload);
+      const data = await dispatchScriptWrite(payload, batchIdList);
 
       const remainingQueue = getOfflineQueue().filter((it) => !batchIds.has(it.id));
       saveOfflineQueue(remainingQueue);
       inFlightQueueIds.clear();
       isSyncingQueue = false;
-      updateQueueUI();
+      isReconcilingBootSync = false;
+      updateQueueUI(true);
+      writeStorage(STORAGE_KEYS.lastSyncAckAt, String(Date.now()));
 
-      if (showNotification || batchItems.length > 1) {
+      applyServerSyncResponse(data, { allowRecentOverride: epochAtStart === localMutationEpoch });
+      if (!Array.isArray(data?.recentTransactions)) {
+        fetchRecentTransactionsFromSheet();
+      }
+
+      if (!silent && (showNotification || batchItems.length > 1)) {
         haptic([25, 50, 25]);
         showToast(`Synced ${batchItems.length} pending change${batchItems.length === 1 ? "" : "s"} to ${state.sheetName || "Transactions"}!`, "success");
       }
-
-      fetchRecentTransactionsFromSheet();
 
       if (remainingQueue.length === 0) {
         updateStatus("online", `Connected: ${state.sheetName || "Transactions"}`);
@@ -911,7 +1086,8 @@
       console.warn("Batch queue sync failed, will retry:", err);
       inFlightQueueIds.clear();
       isSyncingQueue = false;
-      updateQueueUI();
+      isReconcilingBootSync = false;
+      updateQueueUI(true);
       if (showNotification) showToast("Could not sync queue. Check connection.", "error");
       updateStatus("", `${queue.length} pending sync`);
     }
@@ -1218,9 +1394,14 @@
       saveOfflineQueue(filteredQueue);
       updateQueueUI();
     } else if (navigator.onLine && state.scriptUrl) {
+      const undoClientId = generateId("undo");
       try {
-        await postToScript({ action: "undo", clientId: generateId("undo"), sheetName: item.sheetName || null, ...undoPayload });
-        schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
+        const data = await dispatchScriptWrite({ action: "undo", clientId: undoClientId, sheetName: item.sheetName || null, ...undoPayload }, [undoClientId]);
+        if (Array.isArray(data?.recentTransactions)) {
+          applyServerSyncResponse(data);
+        } else {
+          schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
+        }
       } catch (e) {
         console.warn("Could not dispatch undo to sheet, queueing offline:", e);
         enqueueItem("undo", undoPayload);
@@ -2055,9 +2236,14 @@
       saveOfflineQueue(queue);
       updateQueueUI();
     } else if (navigator.onLine && state.scriptUrl) {
+      const editClientId = generateId("edit");
       try {
-        await postToScript({ action: "edit", clientId: generateId("edit"), ...editPayload });
-        schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
+        const data = await dispatchScriptWrite({ action: "edit", clientId: editClientId, ...editPayload }, [editClientId]);
+        if (Array.isArray(data?.recentTransactions)) {
+          applyServerSyncResponse(data);
+        } else {
+          schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
+        }
       } catch (e) {
         console.warn("Could not dispatch edit to sheet, queueing offline:", e);
         enqueueItem("edit", editPayload);
@@ -2418,6 +2604,29 @@
     const filtered = loadAllTransactionsFromStorage().filter((t) => !isSameTransaction(t, item));
     saveAllTransactionsToStorage(filtered);
     if (elements.allTransactionsModal?.classList.contains("open")) applyAllTxFiltersAndRender(false);
+  }
+
+  function reconcileAllTransactionsWithRecent(recentTxs) {
+    if (!Array.isArray(recentTxs) || recentTxs.length === 0) return;
+    const allList = loadAllTransactionsFromStorage();
+    if (!allList.length) return;
+    let changed = false;
+
+    recentTxs.forEach((tx) => {
+      const idx = allList.findIndex((entry) =>
+        (entry.sheetName && tx.sheetName && entry.row && tx.row && entry.sheetName === tx.sheetName && entry.row === tx.row) ||
+        (!entry.row && isSameTransaction(entry, tx))
+      );
+      if (idx !== -1) {
+        allList[idx] = tx;
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      saveAllTransactionsToStorage(allList);
+      if (elements.allTransactionsModal?.classList.contains("open")) applyAllTxFiltersAndRender(false);
+    }
   }
 
   async function fetchAllTransactionsFromSheet(showFeedback = false) {
@@ -2978,35 +3187,75 @@
       applyAllTxFiltersAndRender(true);
     });
 
+    async function syncAfterLifecycleResume() {
+      await reconcileSWBackgroundState();
+      isReconcilingBootSync = false;
+      updateQueueUI(true);
+      if (navigator.onLine) {
+        const remaining = getOfflineQueue();
+        processOfflineQueue(false, { silent: remaining.length > 0 && remaining.every((it) => it.dispatchedOnUnload) });
+      }
+    }
+
     // Network & Visibility Lifecycle
     window.addEventListener("online", () => {
       updateStatus("online", state.sheetName ? `Connected: ${state.sheetName}` : "Online");
-      processOfflineQueue();
+      syncAfterLifecycleResume();
     });
     window.addEventListener("offline", () => {
+      isReconcilingBootSync = false;
+      updateQueueUI(true);
       const pending = getOfflineQueue().length;
       updateStatus("", pending > 0 ? `Offline (${pending} pending)` : "Offline");
     });
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && navigator.onLine) processOfflineQueue();
+      if (!document.hidden) syncAfterLifecycleResume();
     });
     window.addEventListener("focus", () => {
-      if (navigator.onLine) processOfflineQueue();
+      syncAfterLifecycleResume();
+    });
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) syncAfterLifecycleResume();
     });
     window.addEventListener("pagehide", () => {
       if (!state.scriptUrl || !navigator.onLine) return;
-      const unsent = getOfflineQueue().filter((it) => !inFlightQueueIds.has(it.id));
-      if (unsent.length > 0 && navigator.sendBeacon) {
-        const body = JSON.stringify(buildBatchPayload(unsent));
-        if (body.length <= 60000) {
-          navigator.sendBeacon(state.scriptUrl, new Blob([body], { type: "text/plain;charset=utf-8" }));
+      const queue = getOfflineQueue();
+      if (!queue.length) return;
+
+      let queuedViaBeacon = false;
+      const body = JSON.stringify(buildBatchPayload(queue));
+      if (body.length <= 60000) {
+        if (navigator.sendBeacon) {
+          queuedViaBeacon = navigator.sendBeacon(state.scriptUrl, new Blob([body], { type: "text/plain;charset=utf-8" }));
+        } else {
+          try {
+            fetch(state.scriptUrl, {
+              method: "POST",
+              mode: "no-cors",
+              keepalive: true,
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body
+            });
+            queuedViaBeacon = true;
+          } catch (_) {}
         }
+      }
+
+      if (queuedViaBeacon || inFlightQueueIds.size > 0) {
+        const now = Date.now();
+        const updatedQueue = queue.map((it) => (
+          (queuedViaBeacon || inFlightQueueIds.has(it.id))
+            ? { ...it, dispatchedOnUnload: true, dispatchedAt: now }
+            : it
+        ));
+        saveOfflineQueue(updatedQueue);
       }
     });
   }
 
   // Register Service Worker
   if ("serviceWorker" in navigator) {
+    ensureSWMessageListener();
     const registerSW = () => {
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
         .then((reg) => { if (navigator.onLine) reg.update(); })
@@ -3023,20 +3272,42 @@
   updateAllButtons();
   updateDefaultButtons();
   updateRoundUpSettingsUI();
-  updateQueueUI();
   updateWheelVisibility();
   initWheelEvents();
   bindEventListeners();
 
-  if (state.scriptUrl) {
-    if (navigator.onLine) {
-      syncOptions(false);
-      processOfflineQueue();
-    } else {
-      const pending = getOfflineQueue().length;
-      updateStatus("", pending > 0 ? `Offline (${pending} pending)` : (state.sheetName ? `Offline (${state.sheetName})` : "Offline"));
-    }
-  } else {
-    updateStatus("", "Tap ⚙ to connect sheet");
+  const initialQueue = getOfflineQueue();
+  const shouldDeferInitialBadge = Boolean(navigator.onLine && state.scriptUrl && initialQueue.length > 0);
+  isReconcilingBootSync = shouldDeferInitialBadge;
+  if (!shouldDeferInitialBadge) {
+    updateQueueUI(true);
   }
+
+  (async function initConnectionAndSync() {
+    await reconcileSWBackgroundState();
+    const remaining = getOfflineQueue();
+
+    if (state.scriptUrl) {
+      if (navigator.onLine) {
+        syncOptions(false);
+        if (remaining.length > 0) {
+          const allDispatched = remaining.every((it) => it.dispatchedOnUnload);
+          if (!allDispatched) isReconcilingBootSync = false;
+          updateQueueUI(!allDispatched);
+          processOfflineQueue(false, { silent: allDispatched });
+        } else {
+          isReconcilingBootSync = false;
+          updateQueueUI(true);
+        }
+      } else {
+        isReconcilingBootSync = false;
+        updateQueueUI(true);
+        updateStatus("", remaining.length > 0 ? `Offline (${remaining.length} pending)` : (state.sheetName ? `Offline (${state.sheetName})` : "Offline"));
+      }
+    } else {
+      isReconcilingBootSync = false;
+      updateQueueUI(true);
+      updateStatus("", "Tap ⚙ to connect sheet");
+    }
+  })();
 })();
