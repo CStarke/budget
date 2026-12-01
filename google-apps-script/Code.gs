@@ -374,25 +374,52 @@ function setCellSkipState(cell, shouldSkip) {
   }
 }
 
-function compactAndWriteRows(sheet, allRows, colMValues, originalCount, skipCol) {
+function compactAndWriteRows(sheet, allRows, colMValues, originalCount, skipCol, dirtyStartIndex) {
   var startRow = CONFIG.START_ROW;
   var maxCol = CONFIG.MAX_COL;
   skipCol = skipCol || getSkipColumnIndex(sheet);
+  dirtyStartIndex = Math.max(0, dirtyStartIndex || 0);
 
-  if (allRows.length > 0) {
-    ensureSheetCapacity(sheet, startRow + allRows.length - 1);
-    sheet.getRange(startRow, 1, allRows.length, maxCol).setValues(allRows);
-    sheet.getRange(startRow, skipCol, colMValues.length, 1).setValues(colMValues);
-    formatTransactionBlock(sheet, startRow, allRows.length);
+  var rowsToClear = Math.max(0, originalCount - allRows.length);
+  var sliceCount = Math.max(0, originalCount - dirtyStartIndex);
+
+  if (sliceCount > 0) {
+    // Shift surviving rows up AND overwrite vacated trailing rows with blanks in one atomic write
+    var paddedSlice = allRows.slice(dirtyStartIndex);
+    var paddedSliceM = colMValues.slice(dirtyStartIndex);
+    while (paddedSlice.length < sliceCount) {
+      paddedSlice.push(["", "", "", "", "", ""]);
+      paddedSliceM.push([false]);
+    }
+
+    var writeRow = startRow + dirtyStartIndex;
+    ensureSheetCapacity(sheet, writeRow + sliceCount - 1);
+    sheet.getRange(writeRow, 1, sliceCount, maxCol).setValues(paddedSlice);
+
+    var survivedInSlice = Math.max(0, allRows.length - dirtyStartIndex);
+    if (survivedInSlice > 0) {
+      formatTransactionBlock(sheet, writeRow, survivedInSlice);
+    }
+
+    try {
+      sheet.getRange(writeRow, skipCol, sliceCount, 1).setValues(paddedSliceM);
+    } catch (eSkipBatch) {
+      for (var m = 0; m < sliceCount; m++) {
+        setCellSkipState(sheet.getRange(writeRow + m, skipCol), paddedSliceM[m][0]);
+      }
+    }
   }
 
-  var rowsToClear = originalCount - allRows.length;
   if (rowsToClear > 0) {
     var trailingRow = startRow + allRows.length;
-    sheet.getRange(trailingRow, 1, rowsToClear, maxCol).clearContent();
+    try {
+      sheet.getRange(trailingRow, 1, rowsToClear, maxCol).clearContent();
+    } catch (eClear) {
+      console.warn("clearContent warning:", eClear);
+    }
     var clearRangeM = sheet.getRange(trailingRow, skipCol, rowsToClear, 1);
-    clearRangeM.clearContent();
-    try { clearRangeM.uncheck(); } catch (eU) {}
+    try { clearRangeM.clearContent(); } catch (eClearM) {}
+    try { clearRangeM.uncheck(); } catch (eUncheck) {}
   }
 
   clearTransactionBorders(sheet, startRow + Math.max(allRows.length, originalCount));
@@ -808,8 +835,14 @@ function editTransaction(data) {
   var sliceRows = allRows.slice(dirtyStart);
   var sliceM = colMValues.slice(dirtyStart);
   sheet.getRange(writeStartRow, 1, sliceRows.length, maxCol).setValues(sliceRows);
-  sheet.getRange(writeStartRow, skipCol, sliceM.length, 1).setValues(sliceM);
   formatTransactionBlock(sheet, writeStartRow, sliceRows.length);
+  try {
+    sheet.getRange(writeStartRow, skipCol, sliceM.length, 1).setValues(sliceM);
+  } catch (eMoveM) {
+    for (var mm = 0; mm < sliceM.length; mm++) {
+      setCellSkipState(sheet.getRange(writeStartRow + mm, skipCol), sliceM[mm][0]);
+    }
+  }
   setCellSkipState(sheet.getRange(startRow + insertIndex, skipCol), targetSkip);
   clearTransactionBorders(sheet, lastPopRow);
   SpreadsheetApp.flush();
@@ -850,7 +883,7 @@ function deleteLastMatchingTransaction(data) {
   var clearedRow = startRow + deleteIndex;
   allRows.splice(deleteIndex, 1);
   colMValues.splice(deleteIndex, 1);
-  compactAndWriteRows(sheet, allRows, colMValues, count, skipCol);
+  compactAndWriteRows(sheet, allRows, colMValues, count, skipCol, deleteIndex);
 
   return {
     success: true,
@@ -858,6 +891,78 @@ function deleteLastMatchingTransaction(data) {
     clearedRow: clearedRow,
     recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT)
   };
+}
+
+// =========================================================================
+// Client Request Idempotency (Prevents Reopen/Retry Duplicates)
+// =========================================================================
+
+var PROCESSED_IDS_PROP_KEY = "RECENT_PROCESSED_CLIENT_IDS";
+var MAX_TRACKED_CLIENT_IDS = 150;
+
+function getTrackedClientIdSet() {
+  var set = {};
+  try {
+    if (typeof PropertiesService !== "undefined") {
+      var raw = PropertiesService.getScriptProperties().getProperty(PROCESSED_IDS_PROP_KEY);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          for (var i = 0; i < arr.length; i++) set[arr[i]] = true;
+        }
+      }
+    }
+  } catch (e) {}
+  return set;
+}
+
+function isDuplicateClientId(clientId, trackedSet) {
+  if (!clientId) return false;
+  if (trackedSet && trackedSet[clientId]) return true;
+  try {
+    if (typeof CacheService !== "undefined" && CacheService.getScriptCache().get("cid_" + clientId)) {
+      return true;
+    }
+  } catch (e) {}
+  if (!trackedSet) {
+    var persisted = getTrackedClientIdSet();
+    if (persisted[clientId]) return true;
+  }
+  return false;
+}
+
+function recordProcessedClientIds(newIds) {
+  if (!newIds || newIds.length === 0) return;
+  try {
+    if (typeof CacheService !== "undefined") {
+      var cachePairs = {};
+      for (var i = 0; i < newIds.length; i++) cachePairs["cid_" + newIds[i]] = "1";
+      CacheService.getScriptCache().putAll(cachePairs, 21600);
+    }
+  } catch (eCache) {}
+  try {
+    if (typeof PropertiesService !== "undefined") {
+      var props = PropertiesService.getScriptProperties();
+      var existing = [];
+      var raw = props.getProperty(PROCESSED_IDS_PROP_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) existing = parsed;
+      }
+      var seen = {};
+      for (var j = 0; j < existing.length; j++) seen[existing[j]] = true;
+      for (var k = 0; k < newIds.length; k++) {
+        if (!seen[newIds[k]]) {
+          seen[newIds[k]] = true;
+          existing.push(newIds[k]);
+        }
+      }
+      if (existing.length > MAX_TRACKED_CLIENT_IDS) {
+        existing = existing.slice(existing.length - MAX_TRACKED_CLIENT_IDS);
+      }
+      props.setProperty(PROCESSED_IDS_PROP_KEY, JSON.stringify(existing));
+    }
+  } catch (eProp) {}
 }
 
 function batchProcessTransactions(data) {
@@ -868,9 +973,13 @@ function batchProcessTransactions(data) {
     ? data
     : (data && Array.isArray(data.transactions) ? data.transactions : (data && Array.isArray(data.items) ? data.items : (data && typeof data === "object" ? [data] : [])));
 
+  var trackedIds = getTrackedClientIdSet();
+  var newlyProcessedIds = [];
+  var duplicateSkippedCount = 0;
   var processedCount = 0;
   var errors = [];
   var pendingAdds = [];
+  var pendingAddIds = [];
   var tz = getSheetTimezone(sheet);
   var startRow = CONFIG.START_ROW;
   var maxCol = CONFIG.MAX_COL;
@@ -900,44 +1009,77 @@ function batchProcessTransactions(data) {
     var dirtyRows = allRows.slice(earliestDirty);
     var dirtyM = colMValues.slice(earliestDirty);
     sheet.getRange(writeStart, 1, dirtyRows.length, maxCol).setValues(dirtyRows);
-    sheet.getRange(writeStart, skipCol, dirtyM.length, 1).setValues(dirtyM);
     formatTransactionBlock(sheet, writeStart, dirtyRows.length);
+    try {
+      sheet.getRange(writeStart, skipCol, dirtyM.length, 1).setValues(dirtyM);
+    } catch (eBatchM) {}
     for (var mr = 0; mr < dirtyM.length; mr++) {
       if (parseBooleanSkip(dirtyM[mr][0])) {
         setCellSkipState(sheet.getRange(writeStart + mr, skipCol), true);
       }
     }
     clearTransactionBorders(sheet, startRow + allRows.length);
+    for (var p = 0; p < pendingAddIds.length; p++) {
+      newlyProcessedIds.push(pendingAddIds[p]);
+    }
     pendingAdds = [];
+    pendingAddIds = [];
   }
 
   for (var i = 0; i < items.length; i++) {
     var it = items[i];
     if (!it || typeof it !== "object") continue;
+
+    var clientId = it.clientId ? String(it.clientId).trim() : (it.id ? String(it.id).trim() : "");
+    if (clientId && (trackedIds[clientId] || isDuplicateClientId(clientId, trackedIds))) {
+      duplicateSkippedCount++;
+      continue;
+    }
+
     var action = it.action ? String(it.action).trim().toLowerCase() : "add";
 
     if (action === "undo" || action === "delete") {
       flushPendingAdds();
       var delRes = deleteLastMatchingTransaction(it);
-      if (delRes && delRes.success) processedCount++;
-      else errors.push({ index: i, action: action, error: (delRes && delRes.error) || "Undo failed" });
+      if (delRes && delRes.success) {
+        processedCount++;
+        if (clientId) {
+          trackedIds[clientId] = true;
+          newlyProcessedIds.push(clientId);
+        }
+      } else {
+        errors.push({ index: i, action: action, error: (delRes && delRes.error) || "Undo failed" });
+      }
     } else if (action === "edit" || action === "update") {
       flushPendingAdds();
       var editRes = editTransaction(it);
-      if (editRes && editRes.success) processedCount++;
-      else errors.push({ index: i, action: action, error: (editRes && editRes.error) || "Edit failed" });
+      if (editRes && editRes.success) {
+        processedCount++;
+        if (clientId) {
+          trackedIds[clientId] = true;
+          newlyProcessedIds.push(clientId);
+        }
+      } else {
+        errors.push({ index: i, action: action, error: (editRes && editRes.error) || "Edit failed" });
+      }
     } else {
       pendingAdds.push(normalizeIncomingTx(it));
+      if (clientId) {
+        trackedIds[clientId] = true;
+        pendingAddIds.push(clientId);
+      }
       processedCount++;
     }
   }
 
   flushPendingAdds();
+  recordProcessedClientIds(newlyProcessedIds);
   SpreadsheetApp.flush();
 
   var result = {
-    success: errors.length === 0 || processedCount > 0,
+    success: errors.length === 0 || processedCount > 0 || duplicateSkippedCount > 0,
     processedCount: processedCount,
+    duplicateSkippedCount: duplicateSkippedCount,
     message: "Processed " + processedCount + " transactions in batch.",
     recentTransactions: getRecentTransactionsFromSheet(sheet, CONFIG.RECENT_LIMIT)
   };
@@ -1004,13 +1146,23 @@ function doPost(e) {
     if (action === "batch" || Array.isArray(data.transactions) || Array.isArray(data.items)) {
       return createJsonResponse(batchProcessTransactions(data));
     }
+    var clientId = data.clientId ? String(data.clientId).trim() : "";
+    if (clientId && isDuplicateClientId(clientId)) {
+      return createJsonResponse({ success: true, duplicateSkipped: true, message: "Duplicate request skipped." });
+    }
+
+    var resObj;
     if (action === "undo" || action === "delete") {
-      return createJsonResponse(deleteLastMatchingTransaction(data));
+      resObj = deleteLastMatchingTransaction(data);
+    } else if (action === "edit" || action === "update") {
+      resObj = editTransaction(data);
+    } else {
+      resObj = appendTransaction(data);
     }
-    if (action === "edit" || action === "update") {
-      return createJsonResponse(editTransaction(data));
+    if (clientId && resObj && resObj.success) {
+      recordProcessedClientIds([clientId]);
     }
-    return createJsonResponse(appendTransaction(data));
+    return createJsonResponse(resObj);
   } catch (err) {
     return createJsonResponse({ success: false, error: err.toString() });
   } finally {

@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v115";
+  const APP_VERSION = "v116";
 
   // Centralized Storage Keys, Limits & Timings
   const STORAGE_KEYS = {
@@ -102,8 +102,10 @@
     writeStorage(key, JSON.stringify(value));
   }
 
+  let idSeq = 0;
   function generateId(prefix) {
-    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    idSeq += 1;
+    return `${prefix}_${Date.now()}_${idSeq}_${Math.random().toString(36).slice(2, 6)}`;
   }
 
   function getFormattedDate(date) {
@@ -726,6 +728,7 @@
   let isFetchingRecent = false;
   let isFetchingBalances = false;
   let isFetchingAllTx = false;
+  let inFlightQueueIds = new Set();
 
   function buildScriptUrl(action) {
     const sep = state.scriptUrl.includes("?") ? "&" : "?";
@@ -733,11 +736,14 @@
   }
 
   function postToScript(payload) {
+    const body = JSON.stringify(payload);
     return fetch(state.scriptUrl, {
       method: "POST",
       mode: "no-cors",
+      // Keep sync alive across mobile PWA close/backgrounding (within browser 64KB keepalive cap)
+      keepalive: body.length <= 60000,
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
+      body
     });
   }
 
@@ -831,6 +837,33 @@
     }
   }
 
+  function buildBatchPayload(batchItems) {
+    return {
+      action: "batch",
+      transactions: batchItems.map((item) => {
+        const base = {
+          clientId: item.id,
+          date: item.date,
+          description: item.description,
+          category: item.category,
+          from: item.from,
+          to: item.to,
+          amount: item.amount
+        };
+        if (item.action === "edit" || item.action === "update") {
+          return {
+            action: "edit",
+            clientId: item.id,
+            row: item.row,
+            original: item.original || base,
+            updated: item.updated || base
+          };
+        }
+        return { action: item.action || "add", skip: item.skip, ...base };
+      })
+    };
+  }
+
   async function processOfflineQueue(showNotification = false) {
     if (isSyncingQueue || !state.scriptUrl) return;
 
@@ -848,35 +881,16 @@
     updateStatus("syncing", `Syncing queue (${queue.length})...`);
 
     const batchItems = [...queue];
-    const payload = {
-      action: "batch",
-      transactions: batchItems.map((item) => {
-        const base = {
-          date: item.date,
-          description: item.description,
-          category: item.category,
-          from: item.from,
-          to: item.to,
-          amount: item.amount
-        };
-        if (item.action === "edit" || item.action === "update") {
-          return {
-            action: "edit",
-            row: item.row,
-            original: item.original || base,
-            updated: item.updated || base
-          };
-        }
-        return { action: item.action || "add", skip: item.skip, ...base };
-      })
-    };
+    const batchIds = new Set(batchItems.map((it) => it.id));
+    inFlightQueueIds = new Set(batchIds);
+    const payload = buildBatchPayload(batchItems);
 
     try {
       await postToScript(payload);
 
-      const batchIds = new Set(batchItems.map((it) => it.id));
       const remainingQueue = getOfflineQueue().filter((it) => !batchIds.has(it.id));
       saveOfflineQueue(remainingQueue);
+      inFlightQueueIds.clear();
       isSyncingQueue = false;
       updateQueueUI();
 
@@ -895,6 +909,7 @@
       }
     } catch (err) {
       console.warn("Batch queue sync failed, will retry:", err);
+      inFlightQueueIds.clear();
       isSyncingQueue = false;
       updateQueueUI();
       if (showNotification) showToast("Could not sync queue. Check connection.", "error");
@@ -1185,8 +1200,9 @@
     removeFromAllTransactions(item);
 
     const queue = getOfflineQueue();
-    const filteredQueue = queue.filter((q) => !isSameTransaction(q, item));
-    const wasInOfflineQueue = filteredQueue.length !== queue.length;
+    const matchingUnsent = queue.some((q) => !inFlightQueueIds.has(q.id) && isSameTransaction(q, item));
+    const filteredQueue = queue.filter((q) => inFlightQueueIds.has(q.id) || !isSameTransaction(q, item));
+    const wasRemovedBeforeSend = matchingUnsent && filteredQueue.length !== queue.length;
 
     const undoPayload = {
       row: item.row,
@@ -1198,13 +1214,13 @@
       amount: item.amount
     };
 
-    if (wasInOfflineQueue) {
+    if (wasRemovedBeforeSend) {
       saveOfflineQueue(filteredQueue);
       updateQueueUI();
     } else if (navigator.onLine && state.scriptUrl) {
       try {
-        await postToScript({ action: "undo", sheetName: item.sheetName || null, ...undoPayload });
-        schedulePostWriteRefresh({ includeBalances: true });
+        await postToScript({ action: "undo", clientId: generateId("undo"), sheetName: item.sheetName || null, ...undoPayload });
+        schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
       } catch (e) {
         console.warn("Could not dispatch undo to sheet, queueing offline:", e);
         enqueueItem("undo", undoPayload);
@@ -1214,7 +1230,7 @@
     }
 
     closeRecentModal();
-    showToast(!wasInOfflineQueue && !navigator.onLine ? "Transaction undone. Offline undo queued to sync." : "Transaction undone.", !wasInOfflineQueue && !navigator.onLine ? "info" : "success");
+    showToast(!wasRemovedBeforeSend && !navigator.onLine ? "Transaction undone. Offline undo queued to sync." : "Transaction undone.", !wasRemovedBeforeSend && !navigator.onLine ? "info" : "success");
   }
 
   // =========================================================================
@@ -2026,7 +2042,7 @@
     haptic(15);
     showToast("Transaction updated!", "success");
 
-    if (qIdx !== -1) {
+    if (qIdx !== -1 && !inFlightQueueIds.has(queue[qIdx].id)) {
       Object.assign(queue[qIdx], {
         date: updatedTx.date,
         description: updatedTx.description,
@@ -2040,7 +2056,7 @@
       updateQueueUI();
     } else if (navigator.onLine && state.scriptUrl) {
       try {
-        await postToScript({ action: "edit", ...editPayload });
+        await postToScript({ action: "edit", clientId: generateId("edit"), ...editPayload });
         schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
       } catch (e) {
         console.warn("Could not dispatch edit to sheet, queueing offline:", e);
@@ -2976,6 +2992,16 @@
     });
     window.addEventListener("focus", () => {
       if (navigator.onLine) processOfflineQueue();
+    });
+    window.addEventListener("pagehide", () => {
+      if (!state.scriptUrl || !navigator.onLine) return;
+      const unsent = getOfflineQueue().filter((it) => !inFlightQueueIds.has(it.id));
+      if (unsent.length > 0 && navigator.sendBeacon) {
+        const body = JSON.stringify(buildBatchPayload(unsent));
+        if (body.length <= 60000) {
+          navigator.sendBeacon(state.scriptUrl, new Blob([body], { type: "text/plain;charset=utf-8" }));
+        }
+      }
     });
   }
 
