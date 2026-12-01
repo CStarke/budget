@@ -1,11 +1,13 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { WEB_APP_ROOT, readRepoFile } = require("./helpers/mocks");
 
-describe("Static & Build Integrity", () => {
+describe("Static, Manifest, Deploy & Version Bump Integrity", () => {
   it("parses all JavaScript and Apps Script files cleanly", () => {
     for (const rel of ["app.js", "sw.js", "bump.js", "google-apps-script/Code.gs"]) {
       assert.doesNotThrow(() => new vm.Script(readRepoFile(rel), { filename: rel }));
@@ -40,11 +42,10 @@ describe("Static & Build Integrity", () => {
     assert.deepEqual(missing, [], `Missing DOM IDs in index.html: ${missing.join(", ")}`);
   });
 
-  it("verifies CSS classes in index.html exist in style.css and shell assets exist on disk", () => {
+  it("verifies all HTML CSS classes exist in style.css and APP_SHELL files exist on disk", () => {
     const html = readRepoFile("index.html");
     const css = readRepoFile("style.css");
     const swJs = readRepoFile("sw.js");
-    const manifest = JSON.parse(readRepoFile("manifest.json"));
 
     const cssClasses = new Set([...css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
     const htmlClasses = [...new Set(
@@ -61,8 +62,53 @@ describe("Static & Build Integrity", () => {
       const cleanRel = entry.replace(/^\.\//, "").split("?")[0];
       assert.ok(fs.existsSync(path.join(WEB_APP_ROOT, cleanRel)), `Missing APP_SHELL file: ${cleanRel}`);
     }
-    for (const icon of manifest.icons || []) {
+  });
+
+  it("verifies manifest.json PWA metadata and icons exist on disk", () => {
+    const manifest = JSON.parse(readRepoFile("manifest.json"));
+    assert.equal(manifest.display, "standalone");
+    assert.ok(manifest.name && manifest.short_name);
+    assert.ok(manifest.start_url && manifest.scope);
+    assert.ok(Array.isArray(manifest.icons) && manifest.icons.length > 0);
+    for (const icon of manifest.icons) {
       assert.ok(fs.existsSync(path.join(WEB_APP_ROOT, icon.src)), `Missing manifest icon: ${icon.src}`);
+    }
+  });
+
+  it("verifies deploy.yml runs bump.js, executes tests once, and excludes bump.js and tests from _site", () => {
+    const workflow = readRepoFile(".github/workflows/deploy.yml");
+    assert.ok(workflow.includes("node bump.js"));
+    const testRuns = workflow.match(/node --test/g) || [];
+    assert.equal(testRuns.length, 1);
+    assert.ok(workflow.includes("--exclude='./bump.js'"));
+    assert.ok(workflow.includes("--exclude='./tests'"));
+  });
+
+  it("verifies bump.js auto-increments, accepts explicit vN tags, and rejects invalid arguments", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "budget-bump-"));
+    try {
+      for (const f of ["bump.js", "VERSION", "app.js", "sw.js", "index.html"]) {
+        fs.copyFileSync(path.join(WEB_APP_ROOT, f), path.join(tmpDir, f));
+      }
+      const startVer = parseInt(fs.readFileSync(path.join(tmpDir, "VERSION"), "utf8").trim(), 10);
+
+      // Auto-increment
+      execFileSync(process.execPath, [path.join(tmpDir, "bump.js")], { stdio: "pipe" });
+      assert.equal(fs.readFileSync(path.join(tmpDir, "VERSION"), "utf8").trim(), String(startVer + 1));
+      assert.ok(fs.readFileSync(path.join(tmpDir, "app.js"), "utf8").includes(`const APP_VERSION = "v${startVer + 1}";`));
+      assert.ok(fs.readFileSync(path.join(tmpDir, "sw.js"), "utf8").includes(`const CACHE_NAME = "budget-app-v${startVer + 1}";`));
+      assert.ok(fs.readFileSync(path.join(tmpDir, "index.html"), "utf8").includes(`>v${startVer + 1}</span>`));
+
+      // Explicit vN argument
+      execFileSync(process.execPath, [path.join(tmpDir, "bump.js"), "v250"], { stdio: "pipe" });
+      assert.equal(fs.readFileSync(path.join(tmpDir, "VERSION"), "utf8").trim(), "250");
+      assert.ok(fs.readFileSync(path.join(tmpDir, "index.html"), "utf8").includes("app.js?v=v250"));
+
+      // Rejects invalid version argument
+      assert.throws(() => execFileSync(process.execPath, [path.join(tmpDir, "bump.js"), "0"], { stdio: "pipe" }));
+      assert.throws(() => execFileSync(process.execPath, [path.join(tmpDir, "bump.js"), "abc"], { stdio: "pipe" }));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });
