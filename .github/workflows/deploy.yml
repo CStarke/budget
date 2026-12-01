@@ -36,11 +36,14 @@ jobs:
           test -n "$VERSION_NUM"
           node bump.js "$VERSION_NUM"
 
+      - name: Run Test Suite
+        run: node --test tests/*.test.js
+
       - name: Stage Pages Artifact
         run: |
           set -euo pipefail
           mkdir -p _site
-          tar --exclude='./_site' --exclude='./.git' --exclude='./.github' --exclude='./bump.js' -cf - . | tar -xf - -C _site
+          tar --exclude='./_site' --exclude='./.git' --exclude='./.github' --exclude='./bump.js' --exclude='./tests' -cf - . | tar -xf - -C _site
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
