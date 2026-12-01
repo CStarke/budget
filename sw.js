@@ -1,17 +1,15 @@
 /**
- * Service Worker for "Budget" PWA (v118)
+ * Service Worker for "Budget" PWA (v119)
  *
  * Strategy: Cache-First App Shell + Stale-While-Revalidate
  */
 
-const CACHE_NAME = "budget-app-v118";
-const SYNC_STATE_CACHE = "budget-sync-state-v1";
-const SYNC_STATE_KEY = "./__synced_ids__.json";
+const CACHE_NAME = "budget-app-v119";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./style.css?v=v118",
-  "./app.js?v=v118",
+  "./style.css?v=v119",
+  "./app.js?v=v119",
   "./manifest.json",
   "./icons/icon.svg",
   "./icons/apple-touch-icon.png"
@@ -34,41 +32,9 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== SYNC_STATE_CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
-});
-
-self.addEventListener("message", (event) => {
-  const { type, scriptUrl, payload, batchIds = [] } = event.data || {};
-  if (type !== "SYNC_BATCH" || !scriptUrl || !payload) return;
-  const port = event.ports?.[0];
-  if (port) port.postMessage({ ack: true });
-
-  event.waitUntil((async () => {
-    try {
-      const res = await fetch(scriptUrl, {
-        method: "POST",
-        mode: "cors",
-        redirect: "follow",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (!data || data.success === false) throw new Error(data?.error || "Script write failed");
-
-      if (batchIds.length > 0) {
-        const cache = await caches.open(SYNC_STATE_CACHE);
-        const prev = await cache.match(SYNC_STATE_KEY).then((r) => (r ? r.json() : [])).catch(() => []);
-        const merged = [...new Set([...(Array.isArray(prev) ? prev : []), ...batchIds])].slice(-80);
-        await cache.put(SYNC_STATE_KEY, new Response(JSON.stringify(merged), { headers: { "Content-Type": "application/json" } }));
-      }
-      if (port) port.postMessage({ ok: true, data });
-    } catch (err) {
-      if (port) port.postMessage({ ok: false, error: err?.message || String(err) });
-    }
-  })());
 });
 
 self.addEventListener("fetch", (event) => {

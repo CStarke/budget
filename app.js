@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v118";
+  const APP_VERSION = "v119";
 
   // Centralized Storage Keys, Limits & Timings
   const STORAGE_KEYS = {
@@ -30,9 +30,6 @@
     quickFill: "budget_quick_fill_options",
     allTxs: "budget_all_txs"
   };
-
-  const SYNC_STATE_CACHE = "budget-sync-state-v1";
-  const SYNC_STATE_KEY = "./__synced_ids__.json";
 
   const LIMITS = {
     MAX_CENTS: 99999999,
@@ -731,7 +728,6 @@
   let isFetchingRecent = false;
   let isFetchingBalances = false;
   let isFetchingAllTx = false;
-  let isReconcilingBootSync = false;
   let inFlightQueueIds = new Set();
 
   function buildScriptUrl(action) {
@@ -739,22 +735,7 @@
     return `${state.scriptUrl}${sep}action=${encodeURIComponent(action)}&t=${Date.now()}`;
   }
 
-  async function clearConfirmedFromSWCache() {
-    if (typeof caches === "undefined" || !caches?.open) return;
-    try {
-      const cache = await caches.open(SYNC_STATE_CACHE);
-      const res = await cache.match(SYNC_STATE_KEY);
-      if (!res) return;
-      const confirmed = await res.json();
-      if (!Array.isArray(confirmed) || confirmed.length === 0) return;
-      const doneIds = new Set(confirmed);
-      const queue = getOfflineQueue();
-      const remaining = queue.filter((it) => !doneIds.has(it.id));
-      if (remaining.length !== queue.length) saveOfflineQueue(remaining);
-    } catch (_) {}
-  }
-
-  async function directPostToScript(payload) {
+  async function postToScript(payload) {
     const body = JSON.stringify(payload);
     const response = await fetch(state.scriptUrl, {
       method: "POST",
@@ -768,52 +749,6 @@
     const data = typeof response.json === "function" ? await response.json() : { success: true };
     if (data && data.success === false) throw new Error(data.error || "Script error");
     return data;
-  }
-
-  function postToScript(payload, batchIds = []) {
-    const controller = ("serviceWorker" in navigator) ? navigator.serviceWorker?.controller : null;
-    if (!controller || typeof MessageChannel === "undefined") {
-      return directPostToScript(payload);
-    }
-    return new Promise((resolve, reject) => {
-      const ch = new MessageChannel();
-      let acked = false;
-      const ackTimer = setTimeout(() => {
-        if (acked) return;
-        ch.port1.onmessage = null;
-        directPostToScript(payload).then(resolve, reject);
-      }, 250);
-      ch.port1.onmessage = (event) => {
-        const msg = event.data;
-        if (!msg) return;
-        if (msg.ack) {
-          acked = true;
-          clearTimeout(ackTimer);
-          return;
-        }
-        clearTimeout(ackTimer);
-        if (msg.ok) resolve(msg.data);
-        else reject(new Error(msg.error || "Background sync failed"));
-      };
-      try {
-        controller.postMessage({ type: "SYNC_BATCH", scriptUrl: state.scriptUrl, payload, batchIds }, [ch.port2]);
-      } catch (_) {
-        clearTimeout(ackTimer);
-        directPostToScript(payload).then(resolve, reject);
-      }
-    });
-  }
-
-  function schedulePostWriteRefresh({ includeAllTx = false, includeBalances = false } = {}) {
-    setTimeout(() => {
-      fetchRecentTransactionsFromSheet();
-      if (includeAllTx && elements.allTransactionsModal?.classList.contains("open")) {
-        fetchAllTransactionsFromSheet(false);
-      }
-      if (includeBalances && elements.balancesModal?.classList.contains("open")) {
-        fetchAccountBalances(false);
-      }
-    }, TIMINGS.POST_WRITE_REFRESH_MS);
   }
 
   async function syncOptions(showNotification = false) {
@@ -886,10 +821,10 @@
     return queue.length;
   }
 
-  function updateQueueUI(forceShowAll = false) {
+  function updateQueueUI(showDispatched = false) {
     const queue = getOfflineQueue();
-    const visibleItems = (isReconcilingBootSync && !forceShowAll && navigator.onLine)
-      ? queue.filter((it) => !it.dispatchedOnUnload)
+    const visibleItems = (navigator.onLine && !showDispatched)
+      ? queue.filter((it) => !it.dispatchedOnline)
       : queue;
     const count = visibleItems.length;
     if (elements.queueBadge) {
@@ -904,6 +839,7 @@
       transactions: batchItems.map((item) => {
         const base = {
           clientId: item.id,
+          sheetName: item.sheetName || undefined,
           date: item.date,
           description: item.description,
           category: item.category,
@@ -915,6 +851,7 @@
           return {
             action: "edit",
             clientId: item.id,
+            sheetName: item.sheetName || undefined,
             row: item.row,
             original: item.original || base,
             updated: item.updated || base
@@ -930,19 +867,17 @@
 
     const queue = getOfflineQueue();
     if (!queue.length) {
-      isReconcilingBootSync = false;
       updateQueueUI(true);
       return;
     }
     if (!navigator.onLine) {
-      isReconcilingBootSync = false;
       updateQueueUI(true);
       if (showNotification) showToast("Still offline. Will sync when connection returns.", "error");
       return;
     }
 
     isSyncingQueue = true;
-    const allDispatchedOnly = queue.every((it) => it.dispatchedOnUnload);
+    const allDispatchedOnly = queue.every((it) => it.dispatchedOnline);
     if (!silent && !allDispatchedOnly) {
       updateStatus("syncing", `Syncing queue (${queue.length})...`);
     }
@@ -950,25 +885,32 @@
     const epochAtStart = localMutationEpoch;
     const batchItems = [...queue];
     const batchIds = new Set(batchItems.map((it) => it.id));
-    const batchIdList = Array.from(batchIds);
     inFlightQueueIds = new Set(batchIds);
+
+    saveOfflineQueue(queue.map((it) => (batchIds.has(it.id) ? { ...it, dispatchedOnline: true } : it)));
+    updateQueueUI();
+
     const payload = buildBatchPayload(batchItems);
 
     try {
-      const data = await postToScript(payload, batchIdList);
+      const data = await postToScript(payload);
 
       const remainingQueue = getOfflineQueue().filter((it) => !batchIds.has(it.id));
       saveOfflineQueue(remainingQueue);
       inFlightQueueIds.clear();
       isSyncingQueue = false;
-      isReconcilingBootSync = false;
-      updateQueueUI(true);
+      updateQueueUI();
 
       if (epochAtStart === localMutationEpoch && Array.isArray(data?.recentTransactions)) {
         saveRecentTransactions(data.recentTransactions);
         if (elements.recentModal?.classList.contains("open")) renderRecentList();
       } else {
         fetchRecentTransactionsFromSheet();
+      }
+
+      if (batchItems.some((it) => it.action === "undo" || it.action === "edit")) {
+        if (elements.allTransactionsModal?.classList.contains("open")) fetchAllTransactionsFromSheet(false);
+        if (elements.balancesModal?.classList.contains("open")) fetchAccountBalances(false);
       }
 
       if (!silent && (showNotification || batchItems.length > 1)) {
@@ -986,10 +928,16 @@
       console.warn("Batch queue sync failed, will retry:", err);
       inFlightQueueIds.clear();
       isSyncingQueue = false;
-      isReconcilingBootSync = false;
+      const latestQueue = getOfflineQueue().map((it) => {
+        if (!batchIds.has(it.id)) return it;
+        const copy = { ...it };
+        delete copy.dispatchedOnline;
+        return copy;
+      });
+      saveOfflineQueue(latestQueue);
       updateQueueUI(true);
       if (showNotification) showToast("Could not sync queue. Check connection.", "error");
-      updateStatus("", `${queue.length} pending sync`);
+      updateStatus("", `${latestQueue.length} pending sync`);
     }
   }
 
@@ -1293,21 +1241,9 @@
     if (wasRemovedBeforeSend) {
       saveOfflineQueue(filteredQueue);
       updateQueueUI();
-    } else if (navigator.onLine && state.scriptUrl) {
-      const undoClientId = generateId("undo");
-      try {
-        const data = await postToScript({ action: "undo", clientId: undoClientId, sheetName: item.sheetName || null, ...undoPayload }, [undoClientId]);
-        if (Array.isArray(data?.recentTransactions)) {
-          saveRecentTransactions(data.recentTransactions);
-          if (elements.recentModal?.classList.contains("open")) renderRecentList();
-        }
-        schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
-      } catch (e) {
-        console.warn("Could not dispatch undo to sheet, queueing offline:", e);
-        enqueueItem("undo", undoPayload);
-      }
     } else {
-      enqueueItem("undo", undoPayload);
+      enqueueItem("undo", { sheetName: item.sheetName || null, ...undoPayload });
+      if (navigator.onLine && state.scriptUrl) processOfflineQueue(false);
     }
 
     closeRecentModal();
@@ -2135,22 +2071,10 @@
       });
       saveOfflineQueue(queue);
       updateQueueUI();
-    } else if (navigator.onLine && state.scriptUrl) {
-      const editClientId = generateId("edit");
-      try {
-        const data = await postToScript({ action: "edit", clientId: editClientId, ...editPayload }, [editClientId]);
-        if (Array.isArray(data?.recentTransactions)) {
-          saveRecentTransactions(data.recentTransactions);
-          if (elements.recentModal?.classList.contains("open")) renderRecentList();
-        }
-        schedulePostWriteRefresh({ includeAllTx: true, includeBalances: true });
-      } catch (e) {
-        console.warn("Could not dispatch edit to sheet, queueing offline:", e);
-        enqueueItem("edit", editPayload);
-      }
     } else {
       enqueueItem("edit", editPayload);
     }
+    if (navigator.onLine && state.scriptUrl) processOfflineQueue(false);
   }
 
   function saveQuickFillOption() {
@@ -3064,13 +2988,11 @@
       applyAllTxFiltersAndRender(true);
     });
 
-    async function syncAfterLifecycleResume() {
-      await clearConfirmedFromSWCache();
-      isReconcilingBootSync = false;
-      updateQueueUI(true);
+    function syncAfterLifecycleResume() {
+      updateQueueUI();
       if (navigator.onLine) {
         const remaining = getOfflineQueue();
-        processOfflineQueue(false, { silent: remaining.length > 0 && remaining.every((it) => it.dispatchedOnUnload) });
+        processOfflineQueue(false, { silent: remaining.length > 0 && remaining.every((it) => it.dispatchedOnline) });
       }
     }
 
@@ -3080,7 +3002,6 @@
       syncAfterLifecycleResume();
     });
     window.addEventListener("offline", () => {
-      isReconcilingBootSync = false;
       updateQueueUI(true);
       const pending = getOfflineQueue().length;
       updateStatus("", pending > 0 ? `Offline (${pending} pending)` : "Offline");
@@ -3116,10 +3037,9 @@
       }
 
       if (queuedViaBeacon || inFlightQueueIds.size > 0) {
-        const updatedQueue = queue.map((it) => (
-          (queuedViaBeacon || inFlightQueueIds.has(it.id)) ? { ...it, dispatchedOnUnload: true } : it
-        ));
-        saveOfflineQueue(updatedQueue);
+        saveOfflineQueue(queue.map((it) => (
+          (queuedViaBeacon || inFlightQueueIds.has(it.id)) ? { ...it, dispatchedOnline: true } : it
+        )));
       }
     });
   }
@@ -3145,37 +3065,22 @@
   updateWheelVisibility();
   initWheelEvents();
   bindEventListeners();
+  updateQueueUI();
 
-  const initialQueue = getOfflineQueue();
-  const shouldDeferInitialBadge = Boolean(navigator.onLine && state.scriptUrl && initialQueue.length > 0);
-  isReconcilingBootSync = shouldDeferInitialBadge;
-  if (!shouldDeferInitialBadge) updateQueueUI(true);
-
-  (async function initConnectionAndSync() {
-    await clearConfirmedFromSWCache();
-    const remaining = getOfflineQueue();
-
-    if (state.scriptUrl) {
-      if (navigator.onLine) {
-        syncOptions(false);
-        if (remaining.length > 0) {
-          const allDispatched = remaining.every((it) => it.dispatchedOnUnload);
-          if (!allDispatched) isReconcilingBootSync = false;
-          updateQueueUI(!allDispatched);
-          processOfflineQueue(false, { silent: allDispatched });
-        } else {
-          isReconcilingBootSync = false;
-          updateQueueUI(true);
-        }
-      } else {
-        isReconcilingBootSync = false;
-        updateQueueUI(true);
-        updateStatus("", remaining.length > 0 ? `Offline (${remaining.length} pending)` : (state.sheetName ? `Offline (${state.sheetName})` : "Offline"));
-      }
-    } else {
-      isReconcilingBootSync = false;
-      updateQueueUI(true);
+  (async function initConnection() {
+    if (!state.scriptUrl) {
       updateStatus("", "Tap ⚙ to connect sheet");
+      return;
     }
+    if (!navigator.onLine) {
+      const pending = getOfflineQueue().length;
+      updateStatus("", pending > 0 ? `Offline (${pending} pending)` : (state.sheetName ? `Offline (${state.sheetName})` : "Offline"));
+      return;
+    }
+    const pendingQueue = getOfflineQueue();
+    if (pendingQueue.length > 0) {
+      await processOfflineQueue(false, { silent: pendingQueue.every((it) => it.dispatchedOnline) });
+    }
+    syncOptions(false);
   })();
 })();
