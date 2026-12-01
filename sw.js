@@ -1,18 +1,17 @@
 /**
- * Service Worker for "Budget" PWA (v117)
+ * Service Worker for "Budget" PWA (v118)
  *
  * Strategy: Cache-First App Shell + Stale-While-Revalidate
  */
 
-const CACHE_NAME = "budget-app-v117";
+const CACHE_NAME = "budget-app-v118";
 const SYNC_STATE_CACHE = "budget-sync-state-v1";
-const SYNC_STATE_KEY = "./__sync_state__.json";
-const MAX_CONFIRMED_SYNC_IDS = 80;
+const SYNC_STATE_KEY = "./__synced_ids__.json";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./style.css?v=v117",
-  "./app.js?v=v117",
+  "./style.css?v=v118",
+  "./app.js?v=v118",
   "./manifest.json",
   "./icons/icon.svg",
   "./icons/apple-touch-icon.png"
@@ -40,102 +39,36 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/** Persists completed background sync IDs and sheet snapshots so closed/reopened windows skip pending badges. */
-async function recordSWConfirmedSync(batchIds, data) {
-  try {
-    const cache = await caches.open(SYNC_STATE_CACHE);
-    let existing = { confirmedIds: [] };
-    try {
-      const prevRes = await cache.match(SYNC_STATE_KEY);
-      if (prevRes) {
-        const parsed = await prevRes.json();
-        if (parsed && typeof parsed === "object") existing = parsed;
-      }
-    } catch (_) {}
-
-    const now = Date.now();
-    const idMap = new Map();
-    if (Array.isArray(existing.confirmedIds)) {
-      existing.confirmedIds.forEach((entry) => {
-        if (entry && entry.id) idMap.set(entry.id, entry.at || now);
-      });
-    }
-    (batchIds || []).forEach((id) => {
-      if (id) idMap.set(id, now);
-    });
-
-    const confirmedIds = Array.from(idMap.entries())
-      .map(([id, at]) => ({ id, at }))
-      .slice(-MAX_CONFIRMED_SYNC_IDS);
-
-    const payload = {
-      confirmedIds,
-      recentTransactions: Array.isArray(data?.recentTransactions) ? data.recentTransactions : (existing.recentTransactions || null),
-      balances: (data?.balances && data.balances.success) ? data.balances : (existing.balances || null),
-      sheetName: data?.sheetName || existing.sheetName || null,
-      message: data?.message || null,
-      confirmedAt: now
-    };
-
-    await cache.put(
-      SYNC_STATE_KEY,
-      new Response(JSON.stringify(payload), { headers: { "Content-Type": "application/json" } })
-    );
-  } catch (err) {
-    console.warn("SW failed to persist sync confirmation:", err);
-  }
-}
-
-async function notifyWindowClients(message, sourceClient = null) {
-  const notifiedIds = new Set();
-  try {
-    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    clients.forEach((client) => {
-      if (client.id) notifiedIds.add(client.id);
-      client.postMessage(message);
-    });
-  } catch (_) {}
-  if (sourceClient && (!sourceClient.id || !notifiedIds.has(sourceClient.id))) {
-    try { sourceClient.postMessage(message); } catch (_) {}
-  }
-}
-
-async function executeSyncBatchInSW(msg, sourceClient) {
-  const { requestId, scriptUrl, payload, batchIds = [] } = msg || {};
-  try {
-    const response = await fetch(scriptUrl, {
-      method: "POST",
-      mode: "cors",
-      redirect: "follow",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    if (!data || data.success === false) {
-      throw new Error((data && data.error) || "Script write failed");
-    }
-
-    await recordSWConfirmedSync(batchIds, data);
-    await notifyWindowClients({ type: "SYNC_BATCH_RESULT", requestId, ok: true, batchIds, data }, sourceClient);
-  } catch (err) {
-    await notifyWindowClients({
-      type: "SYNC_BATCH_RESULT",
-      requestId,
-      ok: false,
-      batchIds,
-      error: err && err.message ? err.message : String(err)
-    }, sourceClient);
-  }
-}
-
 self.addEventListener("message", (event) => {
-  const data = event.data;
-  if (!data || data.type !== "SYNC_BATCH" || !data.scriptUrl || !data.payload) return;
-  if (event.source) {
-    try { event.source.postMessage({ type: "SYNC_BATCH_ACK", requestId: data.requestId }); } catch (_) {}
-  }
-  event.waitUntil(executeSyncBatchInSW(data, event.source || null));
+  const { type, scriptUrl, payload, batchIds = [] } = event.data || {};
+  if (type !== "SYNC_BATCH" || !scriptUrl || !payload) return;
+  const port = event.ports?.[0];
+  if (port) port.postMessage({ ack: true });
+
+  event.waitUntil((async () => {
+    try {
+      const res = await fetch(scriptUrl, {
+        method: "POST",
+        mode: "cors",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || data.success === false) throw new Error(data?.error || "Script write failed");
+
+      if (batchIds.length > 0) {
+        const cache = await caches.open(SYNC_STATE_CACHE);
+        const prev = await cache.match(SYNC_STATE_KEY).then((r) => (r ? r.json() : [])).catch(() => []);
+        const merged = [...new Set([...(Array.isArray(prev) ? prev : []), ...batchIds])].slice(-80);
+        await cache.put(SYNC_STATE_KEY, new Response(JSON.stringify(merged), { headers: { "Content-Type": "application/json" } }));
+      }
+      if (port) port.postMessage({ ok: true, data });
+    } catch (err) {
+      if (port) port.postMessage({ ok: false, error: err?.message || String(err) });
+    }
+  })());
 });
 
 self.addEventListener("fetch", (event) => {

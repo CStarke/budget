@@ -752,7 +752,6 @@ function appendTransaction(data) {
     sheetName: sheet.getName(),
     row: targetRow,
     recentTransactions: recent,
-    balances: getAccountBalances(sheet),
     entry: {
       date: Utilities.formatDate(norm.dateVal, tz, CONFIG.FORMATS.DATE_ENTRY),
       description: norm.descVal,
@@ -820,8 +819,7 @@ function editTransaction(data) {
       sheetName: sheet.getName(),
       row: targetRow,
       moved: false,
-      recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT),
-      balances: getAccountBalances(sheet)
+      recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT)
     };
   }
 
@@ -856,8 +854,7 @@ function editTransaction(data) {
     sheetName: sheet.getName(),
     row: destRow,
     moved: true,
-    recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT),
-    balances: getAccountBalances(sheet)
+    recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT)
   };
 }
 
@@ -887,15 +884,12 @@ function deleteLastMatchingTransaction(data) {
   allRows.splice(deleteIndex, 1);
   colMValues.splice(deleteIndex, 1);
   compactAndWriteRows(sheet, allRows, colMValues, count, skipCol, deleteIndex);
-  SpreadsheetApp.flush();
 
   return {
     success: true,
     message: "Transaction deleted and rows compacted.",
-    sheetName: sheet.getName(),
     clearedRow: clearedRow,
-    recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT),
-    balances: getAccountBalances(sheet)
+    recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT)
   };
 }
 
@@ -1084,12 +1078,10 @@ function batchProcessTransactions(data) {
 
   var result = {
     success: errors.length === 0 || processedCount > 0 || duplicateSkippedCount > 0,
-    sheetName: sheet.getName(),
     processedCount: processedCount,
     duplicateSkippedCount: duplicateSkippedCount,
     message: "Processed " + processedCount + " transactions in batch.",
-    recentTransactions: getRecentTransactionsFromSheet(sheet, CONFIG.RECENT_LIMIT),
-    balances: getAccountBalances(sheet)
+    recentTransactions: getRecentTransactionsFromSheet(sheet, CONFIG.RECENT_LIMIT)
   };
   if (errors.length > 0) result.errors = errors;
   return result;
@@ -1156,15 +1148,7 @@ function doPost(e) {
     }
     var clientId = data.clientId ? String(data.clientId).trim() : "";
     if (clientId && isDuplicateClientId(clientId)) {
-      var dupSheet = getTargetSheet();
-      return createJsonResponse({
-        success: true,
-        duplicateSkipped: true,
-        sheetName: dupSheet ? dupSheet.getName() : null,
-        message: "Duplicate request skipped.",
-        recentTransactions: dupSheet ? getRecentTransactionsFromSheet(dupSheet, CONFIG.RECENT_LIMIT) : null,
-        balances: dupSheet ? getAccountBalances(dupSheet) : null
-      });
+      return createJsonResponse({ success: true, duplicateSkipped: true, message: "Duplicate request skipped." });
     }
 
     var resObj;
