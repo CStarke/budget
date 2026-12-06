@@ -70,6 +70,14 @@ describe("Static, Manifest, Deploy & Version Bump Integrity", () => {
     assert.ok(manifest.name && manifest.short_name);
     assert.ok(manifest.start_url && manifest.scope);
     assert.ok(Array.isArray(manifest.icons) && manifest.icons.length > 0);
+    for (const purpose of ["any", "maskable"]) {
+      for (const sizes of ["192x192", "512x512"]) {
+        assert.ok(
+          manifest.icons.some((icon) => icon.type === "image/png" && icon.sizes === sizes && icon.purpose === purpose),
+          `Missing PNG manifest icon (${sizes}, purpose=${purpose})`
+        );
+      }
+    }
     for (const icon of manifest.icons) {
       assert.ok(fs.existsSync(path.join(WEB_APP_ROOT, icon.src)), `Missing manifest icon: ${icon.src}`);
     }

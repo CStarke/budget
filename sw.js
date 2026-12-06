@@ -1,18 +1,22 @@
 /**
- * Service Worker for "Budget" PWA (v119)
+ * Service Worker for "Budget" PWA (v120)
  *
  * Strategy: Cache-First App Shell + Stale-While-Revalidate
  */
 
-const CACHE_NAME = "budget-app-v119";
+const CACHE_NAME = "budget-app-v120";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./style.css?v=v119",
-  "./app.js?v=v119",
+  "./style.css?v=v120",
+  "./app.js?v=v120",
   "./manifest.json",
   "./icons/icon.svg",
-  "./icons/apple-touch-icon.png"
+  "./icons/apple-touch-icon.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/icon-maskable-192.png",
+  "./icons/icon-maskable-512.png"
 ];
 
 /** Synchronously clones a 200 OK response before writing each key to cache. */
