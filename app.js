@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v121";
+  const APP_VERSION = "v122";
 
   // Centralized Storage Keys, Limits & Timings
   const STORAGE_KEYS = {
@@ -51,7 +51,11 @@
     POST_WRITE_REFRESH_MS: 1500,
     EASTER_EGG_MS: 2000,
     SEARCH_DEBOUNCE_MS: 150,
-    BURST_BTN_MS: 500
+    BURST_BTN_MS: 500,
+    // Recent list & balances loaded this recently are shown as-is when opened (no refetch, no spinner)
+    DATA_FRESH_MS: 60 * 1000,
+    // Coming back to the app after this long refreshes them in the background
+    DATA_RESUME_STALE_MS: 5 * 60 * 1000
   };
 
   const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -748,6 +752,18 @@
   let isSyncingQueue = false;
   let isFetchingRecent = false;
   let isFetchingBalances = false;
+  let balancesRefetchQueued = false;
+  let lastRecentSyncAt = 0;
+  let lastBalancesSyncAt = 0;
+
+  const isFresh = (syncedAt, maxAgeMs = TIMINGS.DATA_FRESH_MS) => syncedAt > 0 && Date.now() - syncedAt < maxAgeMs;
+
+  /** Loads balances (and the recent list, unless just synced) in the background so the screens open instantly. */
+  function preloadSheetData({ maxAgeMs = TIMINGS.DATA_FRESH_MS } = {}) {
+    if (!state.scriptUrl || !navigator.onLine) return;
+    if (!isFetchingBalances && !isFresh(lastBalancesSyncAt, maxAgeMs)) fetchAccountBalances(false);
+    if (!isFresh(lastRecentSyncAt, maxAgeMs)) fetchRecentTransactionsFromSheet(false);
+  }
   let isFetchingAllTx = false;
   let inFlightQueueIds = new Set();
 
@@ -944,6 +960,7 @@
 
         if (epochAtStart === localMutationEpoch && Array.isArray(data.recentTransactions)) {
           saveRecentTransactions(data.recentTransactions);
+          lastRecentSyncAt = Date.now();
           if (elements.recentModal?.classList.contains("open")) renderRecentList();
         }
 
@@ -1065,14 +1082,18 @@
 
       if (epochAtStart === localMutationEpoch && Array.isArray(data?.recentTransactions)) {
         saveRecentTransactions(data.recentTransactions);
+        lastRecentSyncAt = Date.now();
         if (elements.recentModal?.classList.contains("open")) renderRecentList();
       } else {
         fetchRecentTransactionsFromSheet();
       }
 
+      // The sheet changed, so balances are out of date: reload them now rather than when the wallet opens
+      lastBalancesSyncAt = 0;
+      if (remainingQueue.length === 0) fetchAccountBalances(false);
+
       if (batchItems.some((it) => it.action === "undo" || it.action === "edit")) {
         if (elements.allTransactionsModal?.classList.contains("open")) fetchAllTransactionsFromSheet(false);
-        if (elements.balancesModal?.classList.contains("open")) fetchAccountBalances(false);
       }
 
       if (Array.isArray(data?.errors) && data.errors.length > 0) {
@@ -1157,6 +1178,7 @@
       if (data?.success && Array.isArray(data.recentTransactions)) {
         if (epochAtStart === localMutationEpoch) {
           saveRecentTransactions(data.recentTransactions);
+          lastRecentSyncAt = Date.now();
           renderRecentList();
         }
         if (showFeedback) {
@@ -1181,7 +1203,7 @@
   function openRecentModal() {
     renderRecentList();
     setModalOpen(elements.recentModal, true);
-    fetchRecentTransactionsFromSheet();
+    if (!isFresh(lastRecentSyncAt)) fetchRecentTransactionsFromSheet();
   }
 
   function closeRecentModal() {
@@ -1279,9 +1301,13 @@
       if (showFeedback) showToast("Offline: showing cached balances.", "info");
       return;
     }
-    if (isFetchingBalances) return;
+    if (isFetchingBalances) {
+      balancesRefetchQueued = true;
+      return;
+    }
 
     isFetchingBalances = true;
+    balancesRefetchQueued = false;
     elements.btnRefreshBalances?.classList.add("spinning");
 
     try {
@@ -1293,6 +1319,7 @@
       if (data?.success && Array.isArray(data.accounts)) {
         accountBalancesData = data;
         writeJsonStorage(STORAGE_KEYS.accountBalances, data);
+        lastBalancesSyncAt = Date.now();
         renderBalancesUI();
         if (showFeedback) showToast(`Synced balances for ${data.accounts.length} accounts`, "success");
       } else if (data?.categories) {
@@ -1306,6 +1333,10 @@
     } finally {
       isFetchingBalances = false;
       elements.btnRefreshBalances?.classList.remove("spinning");
+      if (balancesRefetchQueued) {
+        balancesRefetchQueued = false;
+        fetchAccountBalances(false);
+      }
     }
   }
 
@@ -1313,7 +1344,7 @@
     loadCachedBalances();
     renderBalancesUI();
     setModalOpen(elements.balancesModal, true);
-    fetchAccountBalances(false);
+    if (!isFresh(lastBalancesSyncAt)) fetchAccountBalances(false);
   }
 
   function closeBalancesModal() {
@@ -3164,6 +3195,7 @@
       if (navigator.onLine) {
         const remaining = getOfflineQueue();
         processOfflineQueue(false, { silent: remaining.length > 0 && remaining.every((it) => it.dispatchedOnline) });
+        if (remaining.length === 0) preloadSheetData({ maxAgeMs: TIMINGS.DATA_RESUME_STALE_MS });
       }
     }
 
@@ -3253,6 +3285,6 @@
     if (pendingQueue.length > 0) {
       await processOfflineQueue(false, { silent: pendingQueue.every((it) => it.dispatchedOnline) });
     }
-    syncOptions(false);
+    if (await syncOptions(false)) preloadSheetData();
   })();
 })();

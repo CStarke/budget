@@ -204,8 +204,9 @@ describe("Client Sync Engine & Offline Queue (app.js)", () => {
           amount: 12.5
         }])
       },
-      fetchHandler: async (_url, opts) => {
-        callOrder.push(opts?.method === "POST" ? "POST_BATCH" : "GET_OPTIONS");
+      fetchHandler: async (url, opts) => {
+        const action = String(url).match(/action=(\w+)/)?.[1];
+        callOrder.push(opts?.method === "POST" ? "POST_BATCH" : action === "getOptions" ? "GET_OPTIONS" : `GET_${action}`);
         return {
           ok: true,
           async json() {
@@ -218,7 +219,8 @@ describe("Client Sync Engine & Offline Queue (app.js)", () => {
     assert.equal(app.el("queueBadge").style.display, "none");
     await app.flush();
 
-    assert.deepEqual(callOrder, ["POST_BATCH", "GET_OPTIONS"]);
+    // Queue first, then options; balance preloads are background extras
+    assert.deepEqual(callOrder.filter((c) => c !== "GET_balances"), ["POST_BATCH", "GET_OPTIONS"]);
     assert.equal(app.el("queueBadge").style.display, "none");
     assert.deepEqual(JSON.parse(app.mockStore.budget_offline_queue), []);
     assert.equal(JSON.parse(app.mockStore.budget_recent_txs).length, 1);
