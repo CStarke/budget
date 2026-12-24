@@ -1,15 +1,15 @@
 /**
- * Service Worker for "Budget" PWA (v120)
+ * Service Worker for "Budget" PWA (v121)
  *
  * Strategy: Cache-First App Shell + Stale-While-Revalidate
  */
 
-const CACHE_NAME = "budget-app-v120";
+const CACHE_NAME = "budget-app-v121";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./style.css?v=v120",
-  "./app.js?v=v120",
+  "./style.css?v=v121",
+  "./app.js?v=v121",
   "./manifest.json",
   "./icons/icon.svg",
   "./icons/apple-touch-icon.png",
@@ -88,7 +88,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // C. Same-origin static assets: Stale-While-Revalidate
+  // C. Apps Script source offered by the in-app update guide: always the deployed copy, never a cached older one
+  if (url.origin === self.location.origin && url.pathname.includes("/google-apps-script/")) {
+    event.respondWith(fetch(event.request));
+    return;
+  }
+
+  // D. Same-origin static assets: Stale-While-Revalidate
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(event.request)
@@ -108,7 +114,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // D. External resources (fonts): cache-first with empty CSS offline fallback
+  // E. External resources (fonts): cache-first with empty CSS offline fallback
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

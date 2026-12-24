@@ -108,6 +108,7 @@ Install the app so it launches fullscreen like a native phone app and works offl
   - **Gray dot**: Offline or setup required.
   - **Blue pulsing dot**: Syncing dropdown options or queued changes.
   - **Green dot**: Connected to your sheet (`Connected: Transactions`).
+- **Script Update Banner**: An amber bar under the header saying *Your sheet's script needs an update* appears when your sheet's Google Apps Script is older than the app needs. Tap it for a step-by-step guide (see [Section 7](#7-updating-the-google-apps-script)). The app keeps working until you update.
 - **Pending Queue Badge**: Appears in amber next to the status text (e.g., `2 pending`) whenever entries, edits, or deletions were saved offline. Tap it anytime to retry syncing immediately.
 - **Wallet Icon (top-right)**: Opens **Account Balances**, displaying your **Total Net Worth** card, per-account balances with sheet column tags, and sync timestamp. Cached offline and refreshable via the refresh button.
 - **Settings Gear (top-right)**: Opens **Settings**.
@@ -163,6 +164,15 @@ Account balances and Net Worth are read dynamically from **Column G** up to the 
 - **What you should NOT do**:
   - **Do not edit formulas in Row 3 downward**: These cells compute running balances after each transaction.
 
+#### Column "TxID": Hidden Transaction IDs
+- **What it is**: A hidden column headed **`TxID`**, created automatically just after Column **"X"**. Every transaction gets a permanent ID here, which the app uses to find the exact row to edit or delete, even when two transactions look identical.
+- **What you can do**:
+  - Ignore it. Rows you type in by hand get an ID on the next sync, and rows you copy and paste get a new ID automatically.
+  - Sort with **Data > Sort sheet** or move whole rows. The ID moves with its row.
+- **What you should NOT do**:
+  - **Do not edit, clear or delete the `TxID` column** or its header.
+  - **Do not sort or cut/paste only Columns A–F**: that separates transactions from their IDs, and the app would then edit or delete the wrong row.
+
 #### Column "X": Skip Checkbox
 - **What it is**: An optional checkbox column whose Row 1 header is **`X`** (detected dynamically regardless of which column letter it occupies). Checking a row excludes that transaction from balance calculations—useful for notes, placeholder splits, or non-balance records.
 - **How to edit**: Check or uncheck the box directly in the sheet, or toggle **Skip from Calculations** inside **Edit Transaction** in the app. Skipped entries show `· Skipped` in **Recent Transactions** and **All Transactions**.
@@ -206,16 +216,23 @@ Open **Settings** (gear icon in the top right) to customize the app:
 
 ## 7. Updating the Google Apps Script
 
-If an update is made to `google-apps-script/Code.gs`:
+When a new version of the app needs a newer script, an amber **Script Update Banner** appears under the header. Tap it for a guide with these steps:
 
-1. Open your Google Sheet and go to **Extensions > Apps Script**.
-2. Replace the contents of `Code.gs` with the updated [Code.gs](google-apps-script/Code.gs) source.
+1. **Open your script**: tap **Open My Apps Script**, or open your Google Sheet and go to **Extensions > Apps Script**. (The direct button appears once your script is on a version that reports its ID.)
+2. **Replace the code**: tap **Copy Latest Script** (or open **View on GitHub** on a computer). In `Code.gs`, select all the existing code, paste the new script over it, and click **Save**.
 3. Click **Deploy > Manage deployments**.
 4. Click the **Edit** pencil icon in the top right of your active Web App deployment.
 5. Under **Version**, choose **New version**.
 6. Click **Deploy**.
 
-*(Deploying a New version preserves your existing `/exec` URL, so you do not need to change settings on your phone.)*
+*(Deploying a New version preserves your existing `/exec` URL, so you do not need to change settings on your phone. Don't use **New deployment**, which creates a new URL.)*
+
+7. Back in the app, tap **I've Updated: Check Again**. The banner disappears once the new script answers.
+
+### For maintainers: script versions
+- `BACKEND_VERSION` at the top of `Code.gs` is the script's version. Raise it by 1 whenever `Code.gs` changes.
+- `MIN_BACKEND_VERSION` in `app.js` is the oldest script the app accepts. Raise it to match only when the app depends on the script change. Users then see the update banner.
+- App-only releases leave both alone, so users aren't asked to redeploy for nothing. The test suite fails if `MIN_BACKEND_VERSION` is higher than `BACKEND_VERSION`.
 
 ---
 
@@ -224,6 +241,8 @@ If an update is made to `google-apps-script/Code.gs`:
 - **"Failed to fetch" or connection error in the app**:
   - Confirm the URL in **Settings** ends with `/exec` (not `/edit` or `/dev`).
   - Under **Deploy > Manage deployments**, ensure **Who has access** is set to **Anyone**.
+- **An edit or delete showed "couldn't be applied"**:
+  - The transaction was changed or removed in the sheet. The app refreshes its list. Make the change again on the refreshed entry.
 - **Dropdown chips don't match the sheet**:
   - Open **Settings** and tap **Save & Sync**.
   - Verify your categories and accounts are inside the native **`CategoryToFrom`** table on the `Category` tab.

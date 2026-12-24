@@ -32,6 +32,7 @@ function loadGasHarness(initialRows = [], opts = {}) {
   const cacheStore = { ...(opts.initialCache || {}) };
   const propStore = { ...(opts.initialProps || {}) };
   const flushCalls = [];
+  let uuidSeq = 0;
   const skipColIndex = opts.skipCol || 13;
 
   function makeSheet(backingGrid, sheetName) {
@@ -122,7 +123,9 @@ function loadGasHarness(initialRows = [], opts = {}) {
       flush: () => flushCalls.push(Date.now())
     },
     Session: { getScriptTimeZone: () => "America/New_York" },
+    ScriptApp: { getScriptId: () => opts.scriptId || "mock_script_id_0123456789abcdefghij" },
     Utilities: {
+      getUuid: () => `uuid-${++uuidSeq}`,
       formatDate(dt) {
         const y = dt.getFullYear();
         const m = String(dt.getMonth() + 1).padStart(2, "0");
@@ -134,6 +137,9 @@ function loadGasHarness(initialRows = [], opts = {}) {
       getScriptLock: () => ({
         waitLock() {
           if (opts.throwOnWaitLock) throw new Error("Lock timeout");
+        },
+        tryLock() {
+          return !opts.throwOnWaitLock;
         },
         releaseLock() {}
       })
@@ -160,7 +166,7 @@ function loadGasHarness(initialRows = [], opts = {}) {
     context.Sheets = { Spreadsheets: { get: () => opts.tablesMetadata } };
   }
   if (opts.restTablesMetadata) {
-    context.ScriptApp = { getOAuthToken: () => "mock_token" };
+    context.ScriptApp.getOAuthToken = () => "mock_token";
     context.UrlFetchApp = {
       fetch: () => ({
         getResponseCode: () => 200,

@@ -125,6 +125,26 @@ describe("Service Worker (sw.js)", () => {
     assert.equal(sw.stores.get(versionCache).get("https://example.github.io/style.css?v=v119"), undefined);
   });
 
+  it("always fetches the Apps Script source from the network so the update guide never copies an older script", async () => {
+    const versionCache = `budget-app-v${readRepoFile("VERSION").trim()}`;
+    const oldUrl = "https://example.github.io/google-apps-script/Code.gs?v=v120";
+    const stale = { status: 200, url: oldUrl, clone() { return this; } };
+    const fresh = { status: 200, fresh: true, clone() { return this; } };
+    const sw = loadSwHarness({
+      initialCaches: { [versionCache]: { [oldUrl]: stale } },
+      fetchHandler: async () => fresh
+    });
+
+    let resPromise = null;
+    sw.listeners.fetch({
+      request: { url: "https://example.github.io/google-apps-script/Code.gs?v=v121", mode: "cors" },
+      respondWith(p) { resPromise = p; },
+      waitUntil() {}
+    });
+    assert.equal(await resPromise, fresh);
+    assert.equal(sw.stores.get(versionCache).has("https://example.github.io/google-apps-script/Code.gs?v=v121"), false);
+  });
+
   it("caches external font CSS on miss and falls back to empty 200 CSS when offline", async () => {
     const netCss = { status: 200, body: "@font-face {}", clone() { return this; } };
     const swOnline = loadSwHarness({ fetchHandler: async () => netCss });

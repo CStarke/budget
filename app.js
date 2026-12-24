@@ -6,7 +6,7 @@
   "use strict";
 
   // Application Version
-  const APP_VERSION = "v120";
+  const APP_VERSION = "v121";
 
   // Centralized Storage Keys, Limits & Timings
   const STORAGE_KEYS = {
@@ -28,8 +28,15 @@
     recentTxs: "budget_recent_txs",
     accountBalances: "budget_account_balances",
     quickFill: "budget_quick_fill_options",
-    allTxs: "budget_all_txs"
+    allTxs: "budget_all_txs",
+    backendVersion: "budget_backend_version",
+    backendScriptId: "budget_backend_script_id"
   };
+
+  // Lowest Code.gs BACKEND_VERSION this app needs. Raise it only when the app depends on a backend change.
+  const MIN_BACKEND_VERSION = 2;
+  const SCRIPT_SOURCE_PATH = "./google-apps-script/Code.gs";
+  const SCRIPT_SOURCE_GITHUB_URL = "https://github.com/cstarke/budget/blob/main/google-apps-script/Code.gs";
 
   const LIMITS = {
     MAX_CENTS: 99999999,
@@ -166,6 +173,7 @@
 
   function isSameTransaction(a, b) {
     if (!a || !b) return false;
+    if (a.txId && b.txId) return a.txId === b.txId;
     if (a.id && b.id && a.id === b.id) return true;
     if (a.sheetName && b.sheetName && a.row && b.row && a.sheetName === b.sheetName && a.row === b.row) return true;
     const amtA = parseFloat(a.amount);
@@ -211,6 +219,11 @@
   // Application State
   const state = {
     scriptUrl: readStorage(STORAGE_KEYS.scriptUrl, ""),
+    backend: {
+      // null until the connected script has answered at least once
+      version: parseInt(readStorage(STORAGE_KEYS.backendVersion, ""), 10) || null,
+      scriptId: readStorage(STORAGE_KEYS.backendScriptId, "")
+    },
     sheetName: readStorage(STORAGE_KEYS.sheetName, "Transactions"),
     hapticsEnabled: readStorage(STORAGE_KEYS.hapticsEnabled, "true") !== "false",
     animationsEnabled: readStorage(STORAGE_KEYS.animationsEnabled, "true") !== "false",
@@ -283,6 +296,14 @@
     btnCloseSettings: $("btnCloseSettings"),
     settingsModal: $("settingsModal"),
     scriptUrlInput: $("scriptUrlInput"),
+    scriptUpdateBanner: $("scriptUpdateBanner"),
+    scriptUpdateModal: $("scriptUpdateModal"),
+    btnCloseScriptUpdate: $("btnCloseScriptUpdate"),
+    linkOpenScript: $("linkOpenScript"),
+    openScriptTip: $("openScriptTip"),
+    btnCopyScript: $("btnCopyScript"),
+    linkViewScript: $("linkViewScript"),
+    btnCheckScriptUpdate: $("btnCheckScriptUpdate"),
     hapticsToggle: $("hapticsToggle"),
     animationsToggle: $("animationsToggle"),
     settingsVersion: $("settingsVersion"),
@@ -735,6 +756,141 @@
     return `${state.scriptUrl}${sep}action=${encodeURIComponent(action)}&t=${Date.now()}`;
   }
 
+  // =========================================================================
+  // Backend (Code.gs) Version Check & Update Guide
+  // =========================================================================
+
+  /** Records the version and script ID every backend reply carries. Scripts older than v2 send neither and count as 1. */
+  function noteBackendInfo(data) {
+    if (!data || typeof data !== "object") return;
+    const reported = parseInt(data.backendVersion, 10);
+    const version = reported > 0 ? reported : 1;
+    const scriptId = typeof data.scriptId === "string" && /^[A-Za-z0-9_-]{20,}$/.test(data.scriptId) ? data.scriptId : "";
+    state.backend.version = version;
+    state.backend.scriptId = scriptId;
+    writeStorage(STORAGE_KEYS.backendVersion, String(version));
+    writeStorage(STORAGE_KEYS.backendScriptId, scriptId);
+    updateScriptUpdateUI();
+  }
+
+  function resetBackendInfo() {
+    state.backend.version = null;
+    state.backend.scriptId = "";
+    removeStorage(STORAGE_KEYS.backendVersion);
+    removeStorage(STORAGE_KEYS.backendScriptId);
+    updateScriptUpdateUI();
+  }
+
+  function isBackendOutdated() {
+    return Boolean(state.scriptUrl) && state.backend.version !== null && state.backend.version < MIN_BACKEND_VERSION;
+  }
+
+  function updateScriptUpdateUI() {
+    elements.scriptUpdateBanner?.classList.toggle("is-hidden", !isBackendOutdated());
+    const id = state.backend.scriptId;
+    if (elements.linkOpenScript) {
+      elements.linkOpenScript.classList.toggle("is-hidden", !id);
+      elements.linkOpenScript.href = id ? `https://script.google.com/home/projects/${encodeURIComponent(id)}/edit` : "#";
+    }
+    if (elements.openScriptTip) {
+      elements.openScriptTip.textContent = id
+        ? "Opens your sheet's script on Google Apps Script."
+        : "Open your Google Sheet, then go to Extensions > Apps Script.";
+    }
+  }
+
+  let latestScriptSource = null;
+  let latestScriptPromise = null;
+  /** Downloads the current Code.gs from this site. Fetched when the guide opens so Copy works within the tap (iOS). */
+  function loadLatestScriptSource() {
+    if (latestScriptSource) return Promise.resolve(latestScriptSource);
+    if (!latestScriptPromise) {
+      latestScriptPromise = fetch(`${SCRIPT_SOURCE_PATH}?v=${APP_VERSION}`)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.text();
+        })
+        .then((text) => {
+          if (!text.includes("BACKEND_VERSION")) throw new Error("Unexpected script file");
+          latestScriptSource = text;
+          return text;
+        })
+        .catch((err) => {
+          latestScriptPromise = null;
+          throw err;
+        });
+    }
+    return latestScriptPromise;
+  }
+
+  /** Copies text, falling back to a hidden textarea where the async Clipboard API is missing or refused. */
+  async function copyTextToClipboard(text) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const t = document.createElement("textarea");
+      t.value = text;
+      Object.assign(t.style, { position: "fixed", top: "-9999px", left: "-9999px", opacity: "0", pointerEvents: "none" });
+      document.body.appendChild(t);
+      t.select();
+      const ok = document.execCommand("copy");
+      t.remove();
+      return ok !== false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function openScriptUpdateModal() {
+    haptic(12);
+    updateScriptUpdateUI();
+    loadLatestScriptSource().catch((err) => console.warn("Could not preload latest script:", err));
+    setModalOpen(elements.scriptUpdateModal, true);
+  }
+
+  function closeScriptUpdateModal() {
+    setModalOpen(elements.scriptUpdateModal, false);
+  }
+
+  async function copyLatestScript() {
+    let text = latestScriptSource;
+    if (!text) {
+      try {
+        text = await loadLatestScriptSource();
+      } catch (_) {
+        showToast("Couldn't load the script. Use View on GitHub instead.", "error");
+        return;
+      }
+    }
+    if (await copyTextToClipboard(text)) {
+      haptic(15);
+      showToast("Latest script copied! Paste it over everything in Code.gs.", "success");
+    } else {
+      showToast("Couldn't copy. Use View on GitHub instead.", "error");
+    }
+  }
+
+  async function checkScriptUpdate() {
+    if (!navigator.onLine) {
+      showToast("You're offline. Check again when you're connected.", "error");
+      return;
+    }
+    const reached = await syncOptions(false);
+    if (!reached) {
+      showToast("Couldn't reach your sheet. Check your connection and try again.", "error");
+    } else if (isBackendOutdated()) {
+      showToast("Still the old script. Make sure you chose New version and clicked Deploy.", "error");
+    } else {
+      haptic([25, 50, 25]);
+      closeScriptUpdateModal();
+      showToast("Your sheet's script is up to date!", "success");
+    }
+  }
+
   async function postToScript(payload) {
     const body = JSON.stringify(payload);
     const response = await fetch(state.scriptUrl, {
@@ -747,6 +903,7 @@
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = typeof response.json === "function" ? await response.json() : { success: true };
+    noteBackendInfo(data);
     if (data && data.success === false) throw new Error(data.error || "Script error");
     return data;
   }
@@ -754,9 +911,9 @@
   async function syncOptions(showNotification = false) {
     if (!state.scriptUrl) {
       updateStatus("", "Setup required");
-      return;
+      return false;
     }
-    if (isSyncingOptions) return;
+    if (isSyncingOptions) return false;
 
     isSyncingOptions = true;
     const epochAtStart = localMutationEpoch;
@@ -766,6 +923,7 @@
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const data = await response.json();
+      noteBackendInfo(data);
       if (data?.success && data.options) {
         const optKeyMap = {
           category: STORAGE_KEYS.optionsCat,
@@ -792,6 +950,7 @@
         updateAllButtons();
         updateStatus("online", `Connected: ${state.sheetName}`);
         if (showNotification) showToast(`Synced with ${state.sheetName}!`, "success");
+        return true;
       } else {
         throw new Error(data?.error || "Failed to load options");
       }
@@ -799,6 +958,7 @@
       console.warn("Could not sync options with sheet:", err);
       updateStatus("", state.sheetName ? `Offline (${state.sheetName})` : "Disconnected");
       if (showNotification) showToast("Could not sync with Google Sheets. Check URL.", "error");
+      return false;
     } finally {
       isSyncingOptions = false;
     }
@@ -839,6 +999,7 @@
       transactions: batchItems.map((item) => {
         const base = {
           clientId: item.id,
+          txId: item.txId || undefined,
           sheetName: item.sheetName || undefined,
           date: item.date,
           description: item.description,
@@ -851,6 +1012,7 @@
           return {
             action: "edit",
             clientId: item.id,
+            txId: item.txId || item.original?.txId || undefined,
             sheetName: item.sheetName || undefined,
             row: item.row,
             original: item.original || base,
@@ -913,7 +1075,12 @@
         if (elements.balancesModal?.classList.contains("open")) fetchAccountBalances(false);
       }
 
-      if (!silent && (showNotification || batchItems.length > 1)) {
+      if (Array.isArray(data?.errors) && data.errors.length > 0) {
+        const n = data.errors.length;
+        showToast(`${n} change${n === 1 ? "" : "s"} couldn't be applied: ${data.errors[0].error}`, "error");
+        fetchRecentTransactionsFromSheet();
+        if (elements.allTransactionsModal?.classList.contains("open")) fetchAllTransactionsFromSheet(false);
+      } else if (!silent && (showNotification || batchItems.length > 1)) {
         haptic([25, 50, 25]);
         showToast(`Synced ${batchItems.length} pending change${batchItems.length === 1 ? "" : "s"} to ${state.sheetName || "Transactions"}!`, "success");
       }
@@ -985,6 +1152,7 @@
       const response = await fetch(buildScriptUrl("recent"));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
+      noteBackendInfo(data);
 
       if (data?.success && Array.isArray(data.recentTransactions)) {
         if (epochAtStart === localMutationEpoch) {
@@ -1120,6 +1288,7 @@
       const res = await fetch(buildScriptUrl("balances"));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      noteBackendInfo(data);
 
       if (data?.success && Array.isArray(data.accounts)) {
         accountBalancesData = data;
@@ -1223,12 +1392,15 @@
     renderRecentList();
     removeFromAllTransactions(item);
 
+    // Only an unsent *add* can be cancelled locally; unsent edits of the same transaction are dropped,
+    // but the sheet still needs an undo unless the add itself never left the phone.
     const queue = getOfflineQueue();
-    const matchingUnsent = queue.some((q) => !inFlightQueueIds.has(q.id) && isSameTransaction(q, item));
-    const filteredQueue = queue.filter((q) => inFlightQueueIds.has(q.id) || !isSameTransaction(q, item));
-    const wasRemovedBeforeSend = matchingUnsent && filteredQueue.length !== queue.length;
+    const isUnsentMatch = (q) => !inFlightQueueIds.has(q.id) && isSameTransaction(q, item);
+    const wasRemovedBeforeSend = queue.some((q) => isUnsentMatch(q) && (!q.action || q.action === "add"));
+    const filteredQueue = queue.filter((q) => !isUnsentMatch(q));
 
     const undoPayload = {
+      txId: item.txId || undefined,
       row: item.row,
       date: item.date,
       description: item.description,
@@ -1242,6 +1414,7 @@
       saveOfflineQueue(filteredQueue);
       updateQueueUI();
     } else {
+      if (filteredQueue.length !== queue.length) saveOfflineQueue(filteredQueue);
       enqueueItem("undo", { sheetName: item.sheetName || null, ...undoPayload });
       if (navigator.onLine && state.scriptUrl) processOfflineQueue(false);
     }
@@ -1356,6 +1529,7 @@
     localMutationEpoch++;
 
     const payload = {
+      txId: generateId("t"),
       date: state.selectedDate,
       description: desc,
       category: state.selectedCategory,
@@ -1367,6 +1541,7 @@
     const spareCents = (100 - (currentCents % 100)) % 100;
     const roundUpPayload = (state.roundUp.unlocked && isRoundUpActive() && spareCents > 0)
       ? {
+          txId: generateId("t"),
           date: state.selectedDate,
           description: `${desc} - Round Up`,
           category: "Transfer",
@@ -1473,6 +1648,7 @@
 
   function saveSettings() {
     const url = elements.scriptUrlInput ? elements.scriptUrlInput.value.trim() : "";
+    if (url !== state.scriptUrl) resetBackendInfo();
     state.scriptUrl = url;
     writeStorage(STORAGE_KEYS.scriptUrl, url);
     closeSettings();
@@ -2005,6 +2181,7 @@
     const orig = editorTxOriginal || {};
     const updatedTx = {
       id: orig.id,
+      txId: orig.txId || undefined,
       sheetName: orig.sheetName || null,
       row: orig.row,
       date: editorTxDate || orig.date || getFormattedDate(new Date()),
@@ -2052,7 +2229,7 @@
     // Update offline queue in place or dispatch edit to Google Sheet
     const queue = getOfflineQueue();
     const qIdx = queue.findIndex((q) => isSameTransaction(q, orig));
-    const editPayload = { sheetName: orig.sheetName || null, row: orig.row, original: orig, updated: updatedTx };
+    const editPayload = { txId: orig.txId || undefined, sheetName: orig.sheetName || null, row: orig.row, original: orig, updated: updatedTx };
 
     editorTxOriginal = { ...orig, ...updatedTx };
     closeQuickFillEditor();
@@ -2123,26 +2300,10 @@
     }
 
     const jsonStr = JSON.stringify(options, null, 2);
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(jsonStr);
-        haptic(15);
-        showToast(`Copied ${formatPresetCount(options.length)} to clipboard!`, "success");
-        return;
-      }
-    } catch (_) {}
-
-    try {
-      const t = document.createElement("textarea");
-      t.value = jsonStr;
-      Object.assign(t.style, { position: "fixed", top: "-9999px", left: "-9999px", opacity: "0", pointerEvents: "none" });
-      document.body.appendChild(t);
-      t.select();
-      document.execCommand("copy");
-      t.remove();
+    if (await copyTextToClipboard(jsonStr)) {
       haptic(15);
       showToast(`Copied ${formatPresetCount(options.length)} to clipboard!`, "success");
-    } catch (_) {
+    } else {
       showToast("Unable to copy presets to clipboard.", "error");
     }
   }
@@ -2409,6 +2570,7 @@
     const list = loadAllTransactionsFromStorage();
     list.unshift({
       id: tx.id || generateId("tx"),
+      txId: tx.txId || undefined,
       sheetName: tx.sheetName || null,
       row: tx.row || null,
       date: tx.date || getFormattedDate(new Date()),
@@ -2449,6 +2611,7 @@
       const res = await fetch(buildScriptUrl("all"));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      noteBackendInfo(data);
 
       if (data?.success && Array.isArray(data.transactions)) {
         if (epochAtStart === localMutationEpoch) {
@@ -2846,6 +3009,14 @@
 
     elements.queueBadge?.addEventListener("click", () => processOfflineQueue(true));
 
+    // Sheet Script Update Guide
+    elements.scriptUpdateBanner?.addEventListener("click", openScriptUpdateModal);
+    elements.btnCloseScriptUpdate?.addEventListener("click", closeScriptUpdateModal);
+    bindBackdropClose(elements.scriptUpdateModal, closeScriptUpdateModal);
+    elements.btnCopyScript?.addEventListener("click", copyLatestScript);
+    elements.btnCheckScriptUpdate?.addEventListener("click", checkScriptUpdate);
+    if (elements.linkViewScript) elements.linkViewScript.href = SCRIPT_SOURCE_GITHUB_URL;
+
     // Recent Transactions & Account Balances Modals
     elements.btnOpenRecent?.addEventListener("click", openRecentModal);
     bindBackdropClose(elements.recentModal, closeRecentModal);
@@ -3066,6 +3237,7 @@
   initWheelEvents();
   bindEventListeners();
   updateQueueUI();
+  updateScriptUpdateUI();
 
   (async function initConnection() {
     if (!state.scriptUrl) {

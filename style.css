@@ -208,6 +208,80 @@ html, body {
   background: rgba(245, 158, 11, 0.25);
 }
 
+/* Sheet script update banner & guide (amber, like the pending badge) */
+.script-update-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: -6px 0 14px 0;
+  padding: 10px 14px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: var(--radius-md);
+  color: #fbbf24;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.script-update-banner:active {
+  transform: scale(0.98);
+  background: rgba(245, 158, 11, 0.2);
+}
+
+.script-update-banner-icon {
+  font-size: 15px;
+}
+
+.script-update-banner-text {
+  flex: 1;
+}
+
+.script-update-banner-chevron {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.script-update-intro {
+  margin: 0 0 16px 0;
+  font-size: 13px;
+}
+
+.script-update-steps {
+  margin: 0 0 18px 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+}
+
+.script-update-step {
+  margin-bottom: 16px;
+}
+
+.script-update-step::marker {
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.script-update-step-title {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.script-update-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.script-update-action {
+  text-decoration: none;
+}
+
 .header-actions {
   display: flex;
   align-items: center;

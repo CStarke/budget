@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=v120">
+  <link rel="stylesheet" href="style.css?v=v121">
 
   <!-- Theme Color Pre-render Script (Zero Flash) -->
   <script>
@@ -75,6 +75,13 @@
         </button>
       </div>
     </header>
+
+    <!-- Shown while the connected sheet's Code.gs is older than this app needs -->
+    <button type="button" class="script-update-banner is-hidden" id="scriptUpdateBanner">
+      <span class="script-update-banner-icon" aria-hidden="true">&#9888;</span>
+      <span class="script-update-banner-text">Your sheet's script needs an update. Tap to see how.</span>
+      <span class="script-update-banner-chevron" aria-hidden="true">&rsaquo;</span>
+    </button>
 
     <!-- Main Entry Form -->
     <main class="entry-form">
@@ -218,6 +225,44 @@
       </div>
     </div>
 
+    <!-- Sheet Script Update Guide -->
+    <div class="modal-overlay" id="scriptUpdateModal" role="dialog" aria-modal="true" aria-labelledby="scriptUpdateModalTitle">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="scriptUpdateModalTitle">Update Your Sheet's Script</h2>
+          <button type="button" class="btn-close" id="btnCloseScriptUpdate" aria-label="Close">&times;</button>
+        </div>
+        <p class="settings-tip script-update-intro">
+          This version of the app needs a newer Google Apps Script in your sheet. Everything keeps working until you update. It takes about a minute, and is easiest on a computer.
+        </p>
+
+        <ol class="script-update-steps">
+          <li class="script-update-step">
+            <div class="script-update-step-title">Open your script</div>
+            <a class="btn-qf-backup script-update-action is-hidden" id="linkOpenScript" href="#" target="_blank" rel="noopener">Open My Apps Script</a>
+            <p class="settings-tip" id="openScriptTip">Open your Google Sheet, then go to Extensions &gt; Apps Script.</p>
+          </li>
+          <li class="script-update-step">
+            <div class="script-update-step-title">Replace the code</div>
+            <div class="script-update-actions">
+              <button type="button" class="btn-qf-backup script-update-action" id="btnCopyScript">Copy Latest Script</button>
+              <a class="btn-qf-backup script-update-action" id="linkViewScript" href="#" target="_blank" rel="noopener">View on GitHub</a>
+            </div>
+            <p class="settings-tip">In <b>Code.gs</b>, select all the existing code, paste the new script over it, and click <b>Save</b>.</p>
+          </li>
+          <li class="script-update-step">
+            <div class="script-update-step-title">Deploy the new version</div>
+            <p class="settings-tip">
+              Click <b>Deploy &gt; Manage deployments</b>, then the <b>pencil</b> (Edit) icon. Under <b>Version</b>, choose <b>New version</b>, then click <b>Deploy</b>.
+              Don't use <b>New deployment</b>: that creates a new URL.
+            </p>
+          </li>
+        </ol>
+
+        <button type="button" class="btn-save-settings" id="btnCheckScriptUpdate">I've Updated: Check Again</button>
+      </div>
+    </div>
+
     <!-- Settings Modal -->
     <div class="modal-overlay" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-sheet">
@@ -344,7 +389,7 @@
         </button>
 
         <div class="settings-version-footer">
-          <span class="settings-version-tag" id="settingsVersion">v120</span>
+          <span class="settings-version-tag" id="settingsVersion">v121</span>
         </div>
       </div>
     </div>
@@ -813,6 +858,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=v120"></script>
+  <script src="app.js?v=v121"></script>
 </body>
 </html>

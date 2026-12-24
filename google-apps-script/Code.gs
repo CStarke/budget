@@ -10,10 +10,19 @@
  *   Col 6 (F): Amount
  *   Cols G..(Skip-1): Account Balances & Net Worth
  *   Skip Col (titled "X" in Row 1, fallback Col 13/M): Exclude from balance calculations
+ *   ID Col (titled "TxID" in Row 1, hidden, created automatically after the Skip Col):
+ *     Permanent per-row transaction ID used to locate rows for edits and deletes.
  *
  * Options ("Category" tab):
  *   Dynamically resolved from native table "CategoryToFrom" (fallback: grid header clustering).
  */
+
+/**
+ * Backend version. Bump by 1 whenever this file changes. The app shows an "update your script"
+ * banner while a sheet's script is older than its MIN_BACKEND_VERSION.
+ * (Scripts from before this constant existed report nothing and count as version 1.)
+ */
+var BACKEND_VERSION = 2;
 
 var CONFIG = {
   LEDGER_TAB_NAME: "Transactions",
@@ -38,7 +47,8 @@ var CONFIG = {
     TO: 5,
     AMOUNT: 6,
     SKIP: 13,
-    SKIP_HEADER: "X"
+    SKIP_HEADER: "X",
+    ID_HEADER: "TxID"
   }
 };
 
@@ -60,7 +70,14 @@ function getSheetTimezone(sheet) {
   return Session.getScriptTimeZone() || "GMT";
 }
 
+/** Every reply says which backend version is running and which script it is, for the app's update check. */
 function createJsonResponse(data) {
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    data.backendVersion = BACKEND_VERSION;
+    try {
+      if (typeof ScriptApp !== "undefined" && ScriptApp.getScriptId) data.scriptId = ScriptApp.getScriptId();
+    } catch (e) {}
+  }
   return ContentService.createTextOutput(JSON.stringify(data))
     .setMimeType(ContentService.MimeType.JSON);
 }
@@ -374,61 +391,167 @@ function setCellSkipState(cell, shouldSkip) {
   }
 }
 
-function compactAndWriteRows(sheet, allRows, colMValues, originalCount, skipCol, dirtyStartIndex) {
-  var startRow = CONFIG.START_ROW;
-  var maxCol = CONFIG.MAX_COL;
-  skipCol = skipCol || getSkipColumnIndex(sheet);
-  dirtyStartIndex = Math.max(0, dirtyStartIndex || 0);
+// =========================================================================
+// Permanent Transaction IDs (hidden "TxID" column)
+// =========================================================================
 
-  var rowsToClear = Math.max(0, originalCount - allRows.length);
-  var sliceCount = Math.max(0, originalCount - dirtyStartIndex);
+function isBlankCell(val) {
+  return val === null || val === undefined || String(val).trim() === "";
+}
 
-  if (sliceCount > 0) {
-    // Shift surviving rows up AND overwrite vacated trailing rows with blanks in one atomic write
-    var paddedSlice = allRows.slice(dirtyStartIndex);
-    var paddedSliceM = colMValues.slice(dirtyStartIndex);
-    while (paddedSlice.length < sliceCount) {
-      paddedSlice.push(["", "", "", "", "", ""]);
-      paddedSliceM.push([false]);
-    }
+function newTxId() {
+  try {
+    if (typeof Utilities !== "undefined" && Utilities.getUuid) return Utilities.getUuid();
+  } catch (e) {}
+  return "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
 
-    var writeRow = startRow + dirtyStartIndex;
-    ensureSheetCapacity(sheet, writeRow + sliceCount - 1);
-    sheet.getRange(writeRow, 1, sliceCount, maxCol).setValues(paddedSlice);
+/** Accepts only short, URL-safe IDs from clients; anything else is treated as absent. */
+function sanitizeTxId(raw) {
+  var s = (raw === null || raw === undefined) ? "" : String(raw).trim();
+  return /^[A-Za-z0-9_-]{1,64}$/.test(s) ? s : "";
+}
 
-    var survivedInSlice = Math.max(0, allRows.length - dirtyStartIndex);
-    if (survivedInSlice > 0) {
-      formatTransactionBlock(sheet, writeRow, survivedInSlice);
-    }
-
-    try {
-      sheet.getRange(writeRow, skipCol, sliceCount, 1).setValues(paddedSliceM);
-    } catch (eSkipBatch) {
-      for (var m = 0; m < sliceCount; m++) {
-        setCellSkipState(sheet.getRange(writeRow + m, skipCol), paddedSliceM[m][0]);
+/** Finds the hidden ID column by its Row 1 header; optionally creates it after the Skip column. Returns 0 if absent. */
+function getIdColumnIndex(sheet, createIfMissing) {
+  if (!sheet) return 0;
+  var target = String(CONFIG.COL.ID_HEADER).toLowerCase();
+  var lastCol = 0;
+  try {
+    lastCol = sheet.getLastColumn();
+    if (lastCol >= 1) {
+      var headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+      for (var c = 0; c < headerRow.length; c++) {
+        if (String(headerRow[c] || "").trim().toLowerCase() === target) return c + 1;
       }
     }
+  } catch (e) {
+    console.warn("getIdColumnIndex read warning:", e);
   }
+  if (!createIfMissing) return 0;
 
-  if (rowsToClear > 0) {
-    var trailingRow = startRow + allRows.length;
-    try {
-      sheet.getRange(trailingRow, 1, rowsToClear, maxCol).clearContent();
-    } catch (eClear) {
-      console.warn("clearContent warning:", eClear);
+  var newCol = Math.max(lastCol, getSkipColumnIndex(sheet), CONFIG.MAX_COL) + 1;
+  try {
+    if (sheet.getMaxColumns && sheet.insertColumnsAfter) {
+      var maxCols = sheet.getMaxColumns();
+      if (newCol > maxCols) sheet.insertColumnsAfter(maxCols, newCol - maxCols);
     }
-    var clearRangeM = sheet.getRange(trailingRow, skipCol, rowsToClear, 1);
-    try { clearRangeM.clearContent(); } catch (eClearM) {}
-    try { clearRangeM.uncheck(); } catch (eUncheck) {}
+    sheet.getRange(1, newCol).setValue(CONFIG.COL.ID_HEADER);
+    try { sheet.hideColumns(newCol); } catch (eHide) {}
+    return newCol;
+  } catch (eCreate) {
+    console.warn("getIdColumnIndex create failed:", eCreate);
+    return 0;
+  }
+}
+
+/**
+ * Reads the populated ledger into memory: transaction cells (A-F), skip flags ([[v]] per row) and IDs (string per row).
+ * All row-moving writes go through this structure so the skip flag and ID always travel with their row.
+ */
+function readLedger(sheet, createIdCol) {
+  var startRow = CONFIG.START_ROW;
+  var skipCol = getSkipColumnIndex(sheet);
+  var idCol = getIdColumnIndex(sheet, createIdCol);
+  var count = Math.max(0, findNextAvailableRow(sheet) - startRow);
+  var rows = count > 0 ? sheet.getRange(startRow, 1, count, CONFIG.MAX_COL).getValues() : [];
+  var skips = count > 0 ? sheet.getRange(startRow, skipCol, count, 1).getValues() : [];
+  var ids = [];
+  var rawIds = (count > 0 && idCol) ? sheet.getRange(startRow, idCol, count, 1).getValues() : null;
+  for (var i = 0; i < count; i++) {
+    ids.push(rawIds && !isBlankCell(rawIds[i][0]) ? String(rawIds[i][0]).trim() : "");
+  }
+  return {
+    sheet: sheet,
+    sheetName: sheet.getName(),
+    tz: getSheetTimezone(sheet),
+    skipCol: skipCol,
+    idCol: idCol,
+    count: count,
+    rows: rows,
+    skips: skips,
+    ids: ids
+  };
+}
+
+/** Gives every populated row a unique ID (backfills legacy rows and re-IDs rows duplicated by copy/paste). */
+function assignMissingIds(L) {
+  if (!L.idCol || L.count === 0) return false;
+  var dateCol = CONFIG.COL.DATE - 1;
+  var seen = {};
+  var changed = false;
+  for (var i = 0; i < L.count; i++) {
+    if (isBlankCell(L.rows[i][dateCol])) continue;
+    var id = L.ids[i];
+    if (!id || seen[id]) {
+      id = newTxId();
+      L.ids[i] = id;
+      changed = true;
+    }
+    seen[id] = true;
+  }
+  if (changed) {
+    var colVals = [];
+    for (var j = 0; j < L.count; j++) colVals.push([L.ids[j]]);
+    L.sheet.getRange(CONFIG.START_ROW, L.idCol, L.count, 1).setValues(colVals);
+  }
+  return changed;
+}
+
+/**
+ * Rewrites the ledger from fromIndex down in one pass (cells, skip flags and IDs together),
+ * blanking any trailing rows left over when the ledger shrank below originalCount.
+ */
+function writeLedgerFrom(L, fromIndex, originalCount) {
+  var sheet = L.sheet;
+  var startRow = CONFIG.START_ROW;
+  fromIndex = Math.max(0, fromIndex || 0);
+  var endCount = Math.max(L.rows.length, originalCount || 0);
+  var n = endCount - fromIndex;
+  if (n <= 0) return;
+
+  var cells = [];
+  var skips = [];
+  var ids = [];
+  for (var i = fromIndex; i < endCount; i++) {
+    if (i < L.rows.length) {
+      cells.push(L.rows[i]);
+      skips.push([L.skips[i] ? L.skips[i][0] : false]);
+      ids.push([L.ids[i] || ""]);
+    } else {
+      cells.push(["", "", "", "", "", ""]);
+      skips.push([false]);
+      ids.push([""]);
+    }
   }
 
-  clearTransactionBorders(sheet, startRow + Math.max(allRows.length, originalCount));
-  SpreadsheetApp.flush();
+  var writeRow = startRow + fromIndex;
+  ensureSheetCapacity(sheet, writeRow + n - 1);
+  sheet.getRange(writeRow, 1, n, CONFIG.MAX_COL).setValues(cells);
+  var survived = Math.max(0, L.rows.length - fromIndex);
+  if (survived > 0) formatTransactionBlock(sheet, writeRow, survived);
+
+  try {
+    sheet.getRange(writeRow, L.skipCol, n, 1).setValues(skips);
+  } catch (eSkipBatch) {
+    for (var m = 0; m < n; m++) {
+      setCellSkipState(sheet.getRange(writeRow + m, L.skipCol), skips[m][0]);
+    }
+  }
+  if (L.idCol) {
+    sheet.getRange(writeRow, L.idCol, n, 1).setValues(ids);
+  }
+  clearTransactionBorders(sheet, startRow + endCount);
+}
+
+function recentFromLedger(L) {
+  return buildRecentFromMemory(L.rows, L.skips, L.sheetName, L.tz, CONFIG.RECENT_LIMIT, L.ids);
 }
 
 function normalizeIncomingTx(raw) {
   raw = raw || {};
   return {
+    txId: sanitizeTxId(raw.txId),
     dateVal: parseDateInput(raw.date),
     descVal: raw.description ? String(raw.description).trim() : "",
     catVal: raw.category ? String(raw.category).trim() : "",
@@ -439,7 +562,7 @@ function normalizeIncomingTx(raw) {
   };
 }
 
-function buildTxRecord(rowValues, skipVal, rowNumber, sheetName, tz, idPrefix, includeTimestamp) {
+function buildTxRecord(rowValues, skipVal, rowNumber, sheetName, tz, idPrefix, includeTimestamp, txId) {
   var rawDate = rowValues[CONFIG.COL.DATE - 1];
   var desc = String(rowValues[CONFIG.COL.DESCRIPTION - 1] || "").trim();
   var dateStr = (rawDate instanceof Date && !isNaN(rawDate.getTime()))
@@ -458,6 +581,7 @@ function buildTxRecord(rowValues, skipVal, rowNumber, sheetName, tz, idPrefix, i
     amount: parseAmount(rowValues[CONFIG.COL.AMOUNT - 1]),
     skip: parseBooleanSkip(skipVal)
   };
+  if (txId) obj.txId = txId;
 
   if (includeTimestamp) {
     var dateObj = (rawDate instanceof Date && !isNaN(rawDate.getTime())) ? rawDate : parseDateInput(dateStr);
@@ -466,7 +590,7 @@ function buildTxRecord(rowValues, skipVal, rowNumber, sheetName, tz, idPrefix, i
   return obj;
 }
 
-function buildRecentFromMemory(allRows, colMValues, sheetName, tz, limit) {
+function buildRecentFromMemory(allRows, colMValues, sheetName, tz, limit, ids) {
   limit = limit || CONFIG.RECENT_LIMIT;
   var startRow = CONFIG.START_ROW;
   var dateCol = CONFIG.COL.DATE - 1;
@@ -475,7 +599,7 @@ function buildRecentFromMemory(allRows, colMValues, sheetName, tz, limit) {
     var rawDate = allRows[i][dateCol];
     if (rawDate === null || rawDate === undefined || String(rawDate).trim() === "") continue;
     var skipVal = colMValues[i] ? colMValues[i][0] : false;
-    list.push(buildTxRecord(allRows[i], skipVal, startRow + i, sheetName, tz, "sheet", false));
+    list.push(buildTxRecord(allRows[i], skipVal, startRow + i, sheetName, tz, "sheet", false, ids ? ids[i] : ""));
     if (list.length >= limit) break;
   }
   return list;
@@ -505,8 +629,19 @@ function rowMatchesCriteria(rowValues, targetDesc, targetAmt, targetDateComp, tz
   return formatComparableDate(rawDate, tz) === targetDateComp;
 }
 
-function findTransactionIndex(allRows, criteria, tz, allowDateFallback) {
+/**
+ * Locates a row. With a txId and the ID column, an exact ID match always wins.
+ * If the ID is unknown (e.g. a row added before IDs existed), it falls back to content matching,
+ * but never to the loose date-ignoring match, so an ID'd request cannot hit a look-alike row on another day.
+ */
+function findTransactionIndex(allRows, criteria, tz, allowDateFallback, ids) {
   var startRow = CONFIG.START_ROW;
+  var txId = sanitizeTxId(criteria.txId);
+  if (txId && ids) {
+    var idIdx = ids.indexOf(txId);
+    if (idIdx !== -1) return idIdx;
+    allowDateFallback = false;
+  }
   var targetDesc = criteria.description ? String(criteria.description).trim().toLowerCase() : "";
   var cleanAmt = String(criteria.amount !== null && criteria.amount !== undefined ? criteria.amount : "").replace(/[^0-9.-]/g, "");
   var targetAmt = cleanAmt ? parseFloat(cleanAmt) : NaN;
@@ -549,8 +684,16 @@ function getRecentTransactionsFromSheet(sheet, limit) {
   if (lastPopRow < startRow) return [];
 
   var skipCol = getSkipColumnIndex(sheet);
+  var idCol = getIdColumnIndex(sheet, false);
   var tz = getSheetTimezone(sheet);
   var shName = sheet.getName();
+
+  function readIds(fromRow, n) {
+    if (!idCol) return null;
+    return sheet.getRange(fromRow, idCol, n, 1).getValues().map(function(r) {
+      return isBlankCell(r[0]) ? "" : String(r[0]).trim();
+    });
+  }
 
   // Read a bounded trailing slice first; expand to full sheet only if sparse rows yield fewer than limit
   var sliceSize = Math.max(limit * 3, 24);
@@ -558,13 +701,14 @@ function getRecentTransactionsFromSheet(sheet, limit) {
   var count = lastPopRow - sliceStart + 1;
   var values = sheet.getRange(sliceStart, 1, count, CONFIG.MAX_COL).getValues();
   var colM = sheet.getRange(sliceStart, skipCol, count, 1).getValues();
+  var sliceIds = readIds(sliceStart, count);
   var dateCol = CONFIG.COL.DATE - 1;
 
   var list = [];
   for (var i = values.length - 1; i >= 0; i--) {
     var rawDate = values[i][dateCol];
     if (rawDate === null || rawDate === undefined || String(rawDate).trim() === "") continue;
-    list.push(buildTxRecord(values[i], colM[i] ? colM[i][0] : false, sliceStart + i, shName, tz, "sheet", false));
+    list.push(buildTxRecord(values[i], colM[i] ? colM[i][0] : false, sliceStart + i, shName, tz, "sheet", false, sliceIds ? sliceIds[i] : ""));
     if (list.length >= limit) return list;
   }
 
@@ -572,7 +716,7 @@ function getRecentTransactionsFromSheet(sheet, limit) {
     var fullCount = lastPopRow - startRow + 1;
     var fullVals = sheet.getRange(startRow, 1, fullCount, CONFIG.MAX_COL).getValues();
     var fullM = sheet.getRange(startRow, skipCol, fullCount, 1).getValues();
-    return buildRecentFromMemory(fullVals, fullM, shName, tz, limit);
+    return buildRecentFromMemory(fullVals, fullM, shName, tz, limit, readIds(startRow, fullCount));
   }
   return list;
 }
@@ -590,6 +734,8 @@ function getAllTransactionsFromAllBudgetSheets() {
   var values = sh.getRange(startRow, 1, numRows, CONFIG.MAX_COL).getValues();
   var skipCol = getSkipColumnIndex(sh);
   var colMValues = sh.getRange(startRow, skipCol, numRows, 1).getValues();
+  var idCol = getIdColumnIndex(sh, false);
+  var idValues = idCol ? sh.getRange(startRow, idCol, numRows, 1).getValues() : null;
   var tz = getSheetTimezone(sh);
   var shName = sh.getName();
   var idPrefix = shName.replace(/[^a-zA-Z0-9]/g, "") || "tx";
@@ -599,7 +745,8 @@ function getAllTransactionsFromAllBudgetSheets() {
   for (var i = 0; i < values.length; i++) {
     var rawDate = values[i][dateCol];
     if (rawDate === null || rawDate === undefined || String(rawDate).trim() === "") continue;
-    allList.push(buildTxRecord(values[i], colMValues[i] ? colMValues[i][0] : false, startRow + i, shName, tz, idPrefix, true));
+    var txId = (idValues && !isBlankCell(idValues[i][0])) ? String(idValues[i][0]).trim() : "";
+    allList.push(buildTxRecord(values[i], colMValues[i] ? colMValues[i][0] : false, startRow + i, shName, tz, idPrefix, true, txId));
   }
 
   allList.sort(function(a, b) {
@@ -694,66 +841,50 @@ function appendTransaction(data) {
   var sheet = getTargetSheet();
   if (!sheet) return { success: false, error: "Ledger sheet not found." };
 
+  var L = readLedger(sheet, true);
+  assignMissingIds(L);
   var norm = normalizeIncomingTx(data);
-  var tz = getSheetTimezone(sheet);
   var startRow = CONFIG.START_ROW;
-  var maxCol = CONFIG.MAX_COL;
-  var skipCol = getSkipColumnIndex(sheet);
-  var nextRow = findNextAvailableRow(sheet);
-  var lastPopRow = nextRow - 1;
-  var newRow = [norm.dateVal, norm.descVal, norm.catVal, norm.fromVal, norm.toVal, norm.amountVal];
-  var targetRow = nextRow;
-  var recent;
 
-  if (lastPopRow < startRow) {
-    ensureSheetCapacity(sheet, startRow);
-    sheet.getRange(startRow, 1, 1, maxCol).setValues([newRow]);
-    formatTransactionBlock(sheet, startRow, 1);
-    setCellSkipState(sheet.getRange(startRow, skipCol), norm.skipVal);
-    targetRow = startRow;
-    recent = buildRecentFromMemory([newRow], [[norm.skipVal]], sheet.getName(), tz, CONFIG.RECENT_LIMIT);
-  } else {
-    var count = lastPopRow - startRow + 1;
-    var allRows = sheet.getRange(startRow, 1, count, maxCol).getValues();
-    var colMValues = sheet.getRange(startRow, skipCol, count, 1).getValues();
-    var targetTime = normalizeDateOnly(norm.dateVal, tz);
-    var insertIndex = findChronologicalInsertIndex(allRows, targetTime, tz);
-
-    if (insertIndex === allRows.length) {
-      ensureSheetCapacity(sheet, nextRow);
-      sheet.getRange(nextRow, 1, 1, maxCol).setValues([newRow]);
-      formatTransactionBlock(sheet, nextRow, 1);
-      setCellSkipState(sheet.getRange(nextRow, skipCol), norm.skipVal);
-      allRows.push(newRow);
-      colMValues.push([norm.skipVal]);
-      targetRow = nextRow;
-    } else {
-      allRows.splice(insertIndex, 0, newRow);
-      colMValues.splice(insertIndex, 0, [norm.skipVal]);
-      ensureSheetCapacity(sheet, startRow + allRows.length - 1);
-      var rowsFromInsert = allRows.slice(insertIndex);
-      var mFromInsert = colMValues.slice(insertIndex);
-      var writeStart = startRow + insertIndex;
-      sheet.getRange(writeStart, 1, rowsFromInsert.length, maxCol).setValues(rowsFromInsert);
-      sheet.getRange(writeStart, skipCol, mFromInsert.length, 1).setValues(mFromInsert);
-      formatTransactionBlock(sheet, writeStart, rowsFromInsert.length);
-      setCellSkipState(sheet.getRange(writeStart, skipCol), norm.skipVal);
-      targetRow = writeStart;
+  // A row already carrying this ID means the add was already applied (retry or resend)
+  if (norm.txId) {
+    var existingIdx = L.ids.indexOf(norm.txId);
+    if (existingIdx !== -1) {
+      SpreadsheetApp.flush();
+      return {
+        success: true,
+        duplicateSkipped: true,
+        message: "Transaction already exists in sheet.",
+        sheetName: L.sheetName,
+        row: startRow + existingIdx,
+        txId: norm.txId,
+        recentTransactions: recentFromLedger(L)
+      };
     }
-    recent = buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT);
   }
 
-  clearTransactionBorders(sheet, Math.max(targetRow, lastPopRow + 1));
+  var txId = norm.txId || newTxId();
+  var newRow = [norm.dateVal, norm.descVal, norm.catVal, norm.fromVal, norm.toVal, norm.amountVal];
+  var originalCount = L.count;
+  var insertIndex = findChronologicalInsertIndex(L.rows, normalizeDateOnly(norm.dateVal, L.tz), L.tz);
+  L.rows.splice(insertIndex, 0, newRow);
+  L.skips.splice(insertIndex, 0, [norm.skipVal]);
+  L.ids.splice(insertIndex, 0, txId);
+
+  writeLedgerFrom(L, insertIndex, originalCount);
+  var targetRow = startRow + insertIndex;
+  setCellSkipState(sheet.getRange(targetRow, L.skipCol), norm.skipVal);
   SpreadsheetApp.flush();
 
   return {
     success: true,
     message: "Transaction added successfully",
-    sheetName: sheet.getName(),
+    sheetName: L.sheetName,
     row: targetRow,
-    recentTransactions: recent,
+    txId: txId,
+    recentTransactions: recentFromLedger(L),
     entry: {
-      date: Utilities.formatDate(norm.dateVal, tz, CONFIG.FORMATS.DATE_ENTRY),
+      date: Utilities.formatDate(norm.dateVal, L.tz, CONFIG.FORMATS.DATE_ENTRY),
       description: norm.descVal,
       category: norm.catVal,
       from: norm.fromVal,
@@ -775,86 +906,75 @@ function editTransaction(data) {
   var maxCol = CONFIG.MAX_COL;
   if (sheet.getLastRow() < startRow) return { success: false, error: "No transactions found in sheet." };
 
-  var lastPopRow = findNextAvailableRow(sheet) - 1;
-  if (lastPopRow < startRow) return { success: false, error: "No populated transactions found in sheet." };
+  var L = readLedger(sheet, true);
+  if (L.count === 0) return { success: false, error: "No populated transactions found in sheet." };
+  assignMissingIds(L);
 
-  var count = lastPopRow - startRow + 1;
-  var allRows = sheet.getRange(startRow, 1, count, maxCol).getValues();
-  var skipCol = getSkipColumnIndex(sheet);
-  var colMValues = sheet.getRange(startRow, skipCol, count, 1).getValues();
-  var tz = getSheetTimezone(sheet);
-
-  var targetIndex = findTransactionIndex(allRows, {
+  var targetIndex = findTransactionIndex(L.rows, {
+    txId: (data && data.txId) || (orig && orig.txId),
     row: (data && data.row) || (orig && orig.row),
     description: orig && orig.description,
     amount: orig && orig.amount,
     date: orig && orig.date
-  }, tz, false);
+  }, L.tz, false, L.ids);
 
   if (targetIndex === -1) {
+    SpreadsheetApp.flush();
     return { success: false, error: "Original transaction could not be located in sheet." };
   }
 
   var norm = normalizeIncomingTx(updated);
   var targetSkip = (updated && updated.skip !== undefined)
     ? norm.skipVal
-    : parseBooleanSkip(colMValues[targetIndex] ? colMValues[targetIndex][0] : false);
+    : parseBooleanSkip(L.skips[targetIndex] ? L.skips[targetIndex][0] : false);
   var newRowValues = [norm.dateVal, norm.descVal, norm.catVal, norm.fromVal, norm.toVal, norm.amountVal];
   var targetRow = startRow + targetIndex;
+  var txId = L.ids[targetIndex];
 
-  // Case 1: Date unchanged -> update single row in place
-  if (formatComparableDate(norm.dateVal, tz) === formatComparableDate(allRows[targetIndex][CONFIG.COL.DATE - 1], tz)) {
+  // Case 1: Date unchanged -> update single row in place (ID cell untouched)
+  if (formatComparableDate(norm.dateVal, L.tz) === formatComparableDate(L.rows[targetIndex][CONFIG.COL.DATE - 1], L.tz)) {
     sheet.getRange(targetRow, 1, 1, maxCol).setValues([newRowValues]);
     formatTransactionBlock(sheet, targetRow, 1);
     if (updated && updated.skip !== undefined) {
-      setCellSkipState(sheet.getRange(targetRow, skipCol), targetSkip);
+      setCellSkipState(sheet.getRange(targetRow, L.skipCol), targetSkip);
     }
-    allRows[targetIndex] = newRowValues;
-    colMValues[targetIndex] = [targetSkip];
-    clearTransactionBorders(sheet, lastPopRow);
+    L.rows[targetIndex] = newRowValues;
+    L.skips[targetIndex] = [targetSkip];
+    clearTransactionBorders(sheet, startRow + L.count);
     SpreadsheetApp.flush();
     return {
       success: true,
       message: "Transaction updated in-place.",
-      sheetName: sheet.getName(),
+      sheetName: L.sheetName,
       row: targetRow,
+      txId: txId,
       moved: false,
-      recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT)
+      recentTransactions: recentFromLedger(L)
     };
   }
 
-  // Case 2: Date changed -> relocate chronologically and rewrite only affected slice
-  allRows.splice(targetIndex, 1);
-  colMValues.splice(targetIndex, 1);
-  var insertIndex = findChronologicalInsertIndex(allRows, normalizeDateOnly(norm.dateVal, tz), tz);
-  allRows.splice(insertIndex, 0, newRowValues);
-  colMValues.splice(insertIndex, 0, [targetSkip]);
+  // Case 2: Date changed -> relocate chronologically, carrying skip flag and ID with the row
+  L.rows.splice(targetIndex, 1);
+  L.skips.splice(targetIndex, 1);
+  L.ids.splice(targetIndex, 1);
+  var insertIndex = findChronologicalInsertIndex(L.rows, normalizeDateOnly(norm.dateVal, L.tz), L.tz);
+  L.rows.splice(insertIndex, 0, newRowValues);
+  L.skips.splice(insertIndex, 0, [targetSkip]);
+  L.ids.splice(insertIndex, 0, txId);
 
-  var dirtyStart = Math.min(targetIndex, insertIndex);
-  var writeStartRow = startRow + dirtyStart;
-  var sliceRows = allRows.slice(dirtyStart);
-  var sliceM = colMValues.slice(dirtyStart);
-  sheet.getRange(writeStartRow, 1, sliceRows.length, maxCol).setValues(sliceRows);
-  formatTransactionBlock(sheet, writeStartRow, sliceRows.length);
-  try {
-    sheet.getRange(writeStartRow, skipCol, sliceM.length, 1).setValues(sliceM);
-  } catch (eMoveM) {
-    for (var mm = 0; mm < sliceM.length; mm++) {
-      setCellSkipState(sheet.getRange(writeStartRow + mm, skipCol), sliceM[mm][0]);
-    }
-  }
-  setCellSkipState(sheet.getRange(startRow + insertIndex, skipCol), targetSkip);
-  clearTransactionBorders(sheet, lastPopRow);
+  writeLedgerFrom(L, Math.min(targetIndex, insertIndex), L.count);
+  var destRow = startRow + insertIndex;
+  setCellSkipState(sheet.getRange(destRow, L.skipCol), targetSkip);
   SpreadsheetApp.flush();
 
-  var destRow = startRow + insertIndex;
   return {
     success: true,
     message: "Transaction date changed and moved to row " + destRow,
-    sheetName: sheet.getName(),
+    sheetName: L.sheetName,
     row: destRow,
+    txId: txId,
     moved: true,
-    recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT)
+    recentTransactions: recentFromLedger(L)
   };
 }
 
@@ -866,30 +986,47 @@ function deleteLastMatchingTransaction(data) {
   var startRow = CONFIG.START_ROW;
   if (sheet.getLastRow() < startRow) return { success: false, error: "No transactions found in sheet to undo." };
 
-  var lastPopRow = findNextAvailableRow(sheet) - 1;
-  if (lastPopRow < startRow) return { success: false, error: "No populated transactions found in sheet." };
+  var L = readLedger(sheet, true);
+  if (L.count === 0) return { success: false, error: "No populated transactions found in sheet." };
+  assignMissingIds(L);
 
-  var count = lastPopRow - startRow + 1;
-  var allRows = sheet.getRange(startRow, 1, count, CONFIG.MAX_COL).getValues();
-  var skipCol = getSkipColumnIndex(sheet);
-  var colMValues = sheet.getRange(startRow, skipCol, count, 1).getValues();
-  var tz = getSheetTimezone(sheet);
+  var criteria = data || {};
+  var txId = sanitizeTxId(criteria.txId || (criteria.original && criteria.original.txId));
+  var deleteIndex = findTransactionIndex(L.rows, {
+    txId: txId,
+    row: criteria.row,
+    description: criteria.description,
+    amount: criteria.amount,
+    date: criteria.date
+  }, L.tz, true, L.ids);
 
-  var deleteIndex = findTransactionIndex(allRows, data || {}, tz, true);
   if (deleteIndex === -1) {
+    SpreadsheetApp.flush();
+    if (txId) {
+      // The ID is gone and no same-day look-alike exists: the row was already removed
+      return {
+        success: true,
+        alreadyDeleted: true,
+        message: "Transaction was already removed from the sheet.",
+        recentTransactions: recentFromLedger(L)
+      };
+    }
     return { success: false, error: "Matching transaction not found in sheet." };
   }
 
+  var originalCount = L.count;
   var clearedRow = startRow + deleteIndex;
-  allRows.splice(deleteIndex, 1);
-  colMValues.splice(deleteIndex, 1);
-  compactAndWriteRows(sheet, allRows, colMValues, count, skipCol, deleteIndex);
+  L.rows.splice(deleteIndex, 1);
+  L.skips.splice(deleteIndex, 1);
+  L.ids.splice(deleteIndex, 1);
+  writeLedgerFrom(L, deleteIndex, originalCount);
+  SpreadsheetApp.flush();
 
   return {
     success: true,
     message: "Transaction deleted and rows compacted.",
     clearedRow: clearedRow,
-    recentTransactions: buildRecentFromMemory(allRows, colMValues, sheet.getName(), tz, CONFIG.RECENT_LIMIT)
+    recentTransactions: recentFromLedger(L)
   };
 }
 
@@ -979,51 +1116,52 @@ function batchProcessTransactions(data) {
   var processedCount = 0;
   var errors = [];
   var pendingAdds = [];
-  var pendingAddIds = [];
-  var tz = getSheetTimezone(sheet);
-  var startRow = CONFIG.START_ROW;
-  var maxCol = CONFIG.MAX_COL;
 
   function flushPendingAdds() {
     if (pendingAdds.length === 0) return;
 
-    var skipCol = getSkipColumnIndex(sheet);
-    var nextRow = findNextAvailableRow(sheet);
-    var lastPopRow = nextRow - 1;
-    var count = lastPopRow >= startRow ? (lastPopRow - startRow + 1) : 0;
-    var allRows = count > 0 ? sheet.getRange(startRow, 1, count, maxCol).getValues() : [];
-    var colMValues = count > 0 ? sheet.getRange(startRow, skipCol, count, 1).getValues() : [];
-
-    var earliestDirty = allRows.length;
-    for (var r = 0; r < pendingAdds.length; r++) {
-      var n = pendingAdds[r];
-      var rowArr = [n.dateVal, n.descVal, n.catVal, n.fromVal, n.toVal, n.amountVal];
-      var insertIdx = findChronologicalInsertIndex(allRows, normalizeDateOnly(n.dateVal, tz), tz);
-      allRows.splice(insertIdx, 0, rowArr);
-      colMValues.splice(insertIdx, 0, [n.skipVal ? true : ""]);
-      if (insertIdx < earliestDirty) earliestDirty = insertIdx;
+    var L = readLedger(sheet, true);
+    assignMissingIds(L);
+    var existingIds = {};
+    for (var e = 0; e < L.ids.length; e++) {
+      if (L.ids[e]) existingIds[L.ids[e]] = true;
     }
 
-    ensureSheetCapacity(sheet, startRow + allRows.length - 1);
-    var writeStart = startRow + earliestDirty;
-    var dirtyRows = allRows.slice(earliestDirty);
-    var dirtyM = colMValues.slice(earliestDirty);
-    sheet.getRange(writeStart, 1, dirtyRows.length, maxCol).setValues(dirtyRows);
-    formatTransactionBlock(sheet, writeStart, dirtyRows.length);
-    try {
-      sheet.getRange(writeStart, skipCol, dirtyM.length, 1).setValues(dirtyM);
-    } catch (eBatchM) {}
-    for (var mr = 0; mr < dirtyM.length; mr++) {
-      if (parseBooleanSkip(dirtyM[mr][0])) {
-        setCellSkipState(sheet.getRange(writeStart + mr, skipCol), true);
+    var originalCount = L.count;
+    var earliestDirty = L.rows.length;
+    var added = 0;
+    for (var r = 0; r < pendingAdds.length; r++) {
+      var n = pendingAdds[r].norm;
+      var addClientId = pendingAdds[r].clientId;
+      if (addClientId) newlyProcessedIds.push(addClientId);
+
+      // Permanent duplicate guard: this exact transaction ID is already in the sheet
+      if (n.txId && existingIds[n.txId]) {
+        duplicateSkippedCount++;
+        continue;
+      }
+      var txId = n.txId || newTxId();
+      existingIds[txId] = true;
+
+      var rowArr = [n.dateVal, n.descVal, n.catVal, n.fromVal, n.toVal, n.amountVal];
+      var insertIdx = findChronologicalInsertIndex(L.rows, normalizeDateOnly(n.dateVal, L.tz), L.tz);
+      L.rows.splice(insertIdx, 0, rowArr);
+      L.skips.splice(insertIdx, 0, [n.skipVal ? true : ""]);
+      L.ids.splice(insertIdx, 0, txId);
+      if (insertIdx < earliestDirty) earliestDirty = insertIdx;
+      added++;
+      processedCount++;
+    }
+
+    if (added > 0) {
+      writeLedgerFrom(L, earliestDirty, originalCount);
+      for (var mr = earliestDirty; mr < L.rows.length; mr++) {
+        if (parseBooleanSkip(L.skips[mr][0])) {
+          setCellSkipState(sheet.getRange(CONFIG.START_ROW + mr, L.skipCol), true);
+        }
       }
     }
-    clearTransactionBorders(sheet, startRow + allRows.length);
-    for (var p = 0; p < pendingAddIds.length; p++) {
-      newlyProcessedIds.push(pendingAddIds[p]);
-    }
     pendingAdds = [];
-    pendingAddIds = [];
   }
 
   for (var i = 0; i < items.length; i++) {
@@ -1063,12 +1201,8 @@ function batchProcessTransactions(data) {
         errors.push({ index: i, action: action, error: (editRes && editRes.error) || "Edit failed" });
       }
     } else {
-      pendingAdds.push(normalizeIncomingTx(it));
-      if (clientId) {
-        trackedIds[clientId] = true;
-        pendingAddIds.push(clientId);
-      }
-      processedCount++;
+      pendingAdds.push({ norm: normalizeIncomingTx(it), clientId: clientId });
+      if (clientId) trackedIds[clientId] = true;
     }
   }
 
@@ -1076,8 +1210,10 @@ function batchProcessTransactions(data) {
   recordProcessedClientIds(newlyProcessedIds);
   SpreadsheetApp.flush();
 
+  // The batch itself was applied; per-item failures (e.g. a row that no longer exists) are reported
+  // in `errors` rather than failing the request, because retrying them can never succeed.
   var result = {
-    success: errors.length === 0 || processedCount > 0 || duplicateSkippedCount > 0,
+    success: true,
     processedCount: processedCount,
     duplicateSkippedCount: duplicateSkippedCount,
     message: "Processed " + processedCount + " transactions in batch.",
@@ -1088,12 +1224,35 @@ function batchProcessTransactions(data) {
 }
 
 // =========================================================================
+// Legacy Row ID Backfill
+// =========================================================================
+
+/** Gives legacy rows IDs before they are sent to the app; skipped if a write currently holds the lock. */
+function backfillIdsIfIdle() {
+  var lock = LockService.getScriptLock();
+  var acquired = false;
+  try { acquired = lock.tryLock(5000); } catch (eTry) {}
+  if (!acquired) return;
+  try {
+    var sheet = getTargetSheet();
+    if (sheet && assignMissingIds(readLedger(sheet, true))) SpreadsheetApp.flush();
+  } catch (e) {
+    console.warn("backfillIdsIfIdle warning:", e);
+  } finally {
+    try { lock.releaseLock(); } catch (eLock) {}
+  }
+}
+
+// =========================================================================
 // HTTP Web App Entrypoints (GET & POST)
 // =========================================================================
 
 function doGet(e) {
   try {
-    var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action).toLowerCase() : "";
+    var params = (e && e.parameter) || {};
+    var action = params.action ? String(params.action).toLowerCase() : "";
+    if (action !== "balances" && action !== "getbalances") backfillIdsIfIdle();
+
     if (action === "balances" || action === "getbalances") {
       return createJsonResponse(getAccountBalances(getTargetSheet()));
     }
